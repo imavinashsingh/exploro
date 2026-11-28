@@ -528,6 +528,7 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.mapError(failure("Could not save the scenario's evidence.")));
     const recordedAt = yield* nowIso;
     const { verdict, downgradeReason } = resolveVerdict(input.verdict, screenshotPath !== null);
+    const steps = [...stepsFor(input, page.actionTimeline, since)];
     const scenario: QaScenario = {
       index,
       scenario: input.scenario,
@@ -539,7 +540,14 @@ const make = Effect.gen(function* () {
       ...(input.expected === undefined ? {} : { expected: input.expected }),
       ...(input.actual === undefined ? {} : { actual: input.actual }),
       ...(input.severity === undefined ? {} : { severity: input.severity }),
-      steps: [...stepsFor(input, page.actionTimeline, since)],
+      steps,
+      stepsSource: replaying
+        ? "replay"
+        : (input.steps?.length ?? 0) > 0
+          ? "agent"
+          : steps.length > 0
+            ? "browser"
+            : null,
       pageUrl: page.url,
       pageTitle: page.title,
       recordedAt,

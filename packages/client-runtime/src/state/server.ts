@@ -1864,6 +1864,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:qa-run:delete",
       tag: WS_METHODS.qaRunsDelete,
     }),
+    buildQaBugReport: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:qa-run:bug-report",
+      tag: WS_METHODS.qaRunsBugReport,
+    }),
     createQaSuite: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:qa-suite:create",
       tag: WS_METHODS.qaSuitesCreate,

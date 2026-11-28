@@ -1,4 +1,25 @@
 {
+  "ffd3cdd328e21c9d": "Copy",
+  "09eee2a09293de81": "Show screenshot",
+  "d2f11845906400a8": "Hide screenshot",
+  "3c41b529396d0117": "Could not copy. Select the text and copy it yourself.",
+  "55548e72d8e036fc": "Creating report…",
+  "e2056b1768afcf6a": "This report has no recorded browser steps.",
+  "2e1ddd86ab7b2ac8": [
+    "Steps left out to keep the report short:",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Check that no needed setup is missing."
+  ],
+  "0577c414de5cbab9": "Check for private data before sharing. Steps may be incomplete: only successful browser actions from the agent are recorded.",
+  "5446f30bcddb40b5": "Bug report preview",
+  "b194fa929715055d": "Copy bug report",
+  "abc4e9d4e8fab7b9": "Bug report Markdown",
+  "33ce29d51d6aa208": "Could not create the bug report.",
   "23be753133ae6950": "Thread",
   "0001ae5846061bb6": "Thread on {machine}",
   "eef7f4dacbc3c3f2": "Machine",

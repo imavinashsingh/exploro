@@ -135,6 +135,10 @@ export const QaScenario = Schema.Struct({
   actual: Schema.optional(Schema.String),
   severity: Schema.optional(QaBugSeverity),
   steps: Schema.Array(Schema.String),
+  /** Who wrote `steps`; null for runs saved before this was recorded. */
+  stepsSource: Schema.NullOr(Schema.Literals(["agent", "browser", "replay"])).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
   pageUrl: Schema.NullOr(Schema.String),
   pageTitle: Schema.NullOr(Schema.String),
   recordedAt: Schema.String,
@@ -211,6 +215,22 @@ export type QaRunDeleteInput = typeof QaRunDeleteInput.Type;
 
 export const QaRunDeleteResult = Schema.Struct({ runId: QaRunId });
 export type QaRunDeleteResult = typeof QaRunDeleteResult.Type;
+
+export const QaBugReportInput = Schema.Struct({
+  threadId: ThreadId,
+  runId: QaRunId,
+  scenarioIndex: NonNegativeInt,
+});
+export type QaBugReportInput = typeof QaBugReportInput.Type;
+
+export const QaBugReport = Schema.Struct({
+  markdown: Schema.String,
+  /** False when the run's log of browser steps could not be read for this scenario. */
+  stepLogAvailable: Schema.Boolean,
+  /** Logged steps left out to keep the report short. */
+  omittedStepCount: NonNegativeInt,
+});
+export type QaBugReport = typeof QaBugReport.Type;
 
 export const QaSuiteScenario = Schema.Struct({
   scenario: Schema.String,

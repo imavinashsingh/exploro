@@ -412,6 +412,8 @@ import {
 import {
   QaRunDeleteInput,
   QaRunDeleteResult,
+  QaBugReportInput,
+  QaBugReport,
   QaRunError,
   QaRunsSnapshot,
   QaRunsSubscribeInput,
@@ -602,6 +604,7 @@ export const WS_METHODS = {
 
   qaRunsSubscribe: "qaRuns.subscribe",
   qaRunsDelete: "qaRuns.delete",
+  qaRunsBugReport: "qaRuns.bugReport",
   qaSuitesSubscribe: "qaSuites.subscribe",
   qaSuitesCreate: "qaSuites.create",
   qaSuitesDelete: "qaSuites.delete",
@@ -2206,6 +2209,11 @@ const WsQaRunsDeleteRpc = Rpc.make(WS_METHODS.qaRunsDelete, {
 });
 
 const qaRunErrors = Schema.Union([QaRunError, EnvironmentAuthorizationError]);
+const WsQaRunsBugReportRpc = Rpc.make(WS_METHODS.qaRunsBugReport, {
+  payload: QaBugReportInput,
+  success: QaBugReport,
+  error: qaRunErrors,
+});
 const WsQaSuitesSubscribeRpc = Rpc.make(WS_METHODS.qaSuitesSubscribe, {
   payload: Schema.Struct({}),
   success: QaSuitesSnapshot,
@@ -2425,6 +2433,7 @@ export const WsRpcGroup = RpcGroup.make(
 
   WsQaRunsSubscribeRpc,
   WsQaRunsDeleteRpc,
+  WsQaRunsBugReportRpc,
   WsQaSuitesSubscribeRpc,
   WsQaSuitesCreateRpc,
   WsQaSuitesDeleteRpc,

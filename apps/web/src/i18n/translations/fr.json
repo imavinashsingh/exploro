@@ -1,4 +1,25 @@
 {
+  "ffd3cdd328e21c9d": "Copier",
+  "09eee2a09293de81": "Afficher la capture d’écran",
+  "d2f11845906400a8": "Masquer la capture d’écran",
+  "3c41b529396d0117": "Copie impossible. Sélectionnez le texte et copiez-le vous-même.",
+  "55548e72d8e036fc": "Création du rapport…",
+  "e2056b1768afcf6a": "Ce rapport ne contient aucune étape de navigateur enregistrée.",
+  "2e1ddd86ab7b2ac8": [
+    "Étapes omises pour raccourcir le rapport :",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Vérifiez qu’aucune préparation nécessaire ne manque."
+  ],
+  "0577c414de5cbab9": "Vérifiez l’absence de données privées avant de partager. Les étapes peuvent être incomplètes : seules les actions réussies de l’agent dans le navigateur sont enregistrées.",
+  "5446f30bcddb40b5": "Aperçu du rapport de bug",
+  "b194fa929715055d": "Copier le rapport de bug",
+  "abc4e9d4e8fab7b9": "Markdown du rapport de bug",
+  "33ce29d51d6aa208": "Impossible de créer le rapport de bug.",
   "23be753133ae6950": "Fil",
   "0001ae5846061bb6": "Fil sur {machine}",
   "eef7f4dacbc3c3f2": "Machine",

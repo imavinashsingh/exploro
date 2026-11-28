@@ -1,4 +1,25 @@
 {
+  "ffd3cdd328e21c9d": "Kopiera",
+  "09eee2a09293de81": "Visa skärmbild",
+  "d2f11845906400a8": "Dölj skärmbild",
+  "3c41b529396d0117": "Det gick inte att kopiera. Markera texten och kopiera den själv.",
+  "55548e72d8e036fc": "Skapar rapport…",
+  "e2056b1768afcf6a": "Rapporten har inga registrerade webbläsarsteg.",
+  "2e1ddd86ab7b2ac8": [
+    "Steg som utelämnats för att korta rapporten:",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Kontrollera att ingen nödvändig förberedelse saknas."
+  ],
+  "0577c414de5cbab9": "Kontrollera att inga privata uppgifter finns med innan du delar. Stegen kan vara ofullständiga: bara agentens lyckade webbläsaråtgärder registreras.",
+  "5446f30bcddb40b5": "Förhandsgranskning av felrapport",
+  "b194fa929715055d": "Kopiera felrapport",
+  "abc4e9d4e8fab7b9": "Felrapportens Markdown",
+  "33ce29d51d6aa208": "Det gick inte att skapa felrapporten.",
   "23be753133ae6950": "Tråd",
   "0001ae5846061bb6": "Tråd på {machine}",
   "eef7f4dacbc3c3f2": "Dator",

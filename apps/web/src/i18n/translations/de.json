@@ -1,4 +1,25 @@
 {
+  "ffd3cdd328e21c9d": "Kopieren",
+  "09eee2a09293de81": "Screenshot anzeigen",
+  "d2f11845906400a8": "Screenshot ausblenden",
+  "3c41b529396d0117": "Kopieren fehlgeschlagen. Markiere den Text und kopiere ihn selbst.",
+  "55548e72d8e036fc": "Bericht wird erstellt…",
+  "e2056b1768afcf6a": "Dieser Bericht enthält keine aufgezeichneten Browserschritte.",
+  "2e1ddd86ab7b2ac8": [
+    "Zur Kürzung des Berichts ausgelassene Schritte:",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Prüfe, ob keine nötige Vorbereitung fehlt."
+  ],
+  "0577c414de5cbab9": "Prüfe vor dem Teilen auf private Daten. Die Schritte sind möglicherweise unvollständig: Nur erfolgreiche Browseraktionen des Agenten werden aufgezeichnet.",
+  "5446f30bcddb40b5": "Vorschau des Fehlerberichts",
+  "b194fa929715055d": "Fehlerbericht kopieren",
+  "abc4e9d4e8fab7b9": "Markdown des Fehlerberichts",
+  "33ce29d51d6aa208": "Der Fehlerbericht konnte nicht erstellt werden.",
   "23be753133ae6950": "Thread",
   "0001ae5846061bb6": "Thread auf {machine}",
   "eef7f4dacbc3c3f2": "Rechner",

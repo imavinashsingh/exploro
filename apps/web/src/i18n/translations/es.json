@@ -1,4 +1,25 @@
 {
+  "ffd3cdd328e21c9d": "Copiar",
+  "09eee2a09293de81": "Mostrar captura de pantalla",
+  "d2f11845906400a8": "Ocultar captura de pantalla",
+  "3c41b529396d0117": "No se pudo copiar. Selecciona el texto y cópialo tú.",
+  "55548e72d8e036fc": "Creando el informe…",
+  "e2056b1768afcf6a": "Este informe no tiene pasos del navegador registrados.",
+  "2e1ddd86ab7b2ac8": [
+    "Pasos omitidos para acortar el informe:",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Comprueba que no falte ninguna preparación necesaria."
+  ],
+  "0577c414de5cbab9": "Comprueba que no haya datos privados antes de compartirlo. Los pasos pueden estar incompletos: solo se registran las acciones del navegador que el agente completó.",
+  "5446f30bcddb40b5": "Vista previa del informe de error",
+  "b194fa929715055d": "Copiar informe de error",
+  "abc4e9d4e8fab7b9": "Markdown del informe de error",
+  "33ce29d51d6aa208": "No se pudo crear el informe de error.",
   "23be753133ae6950": "Hilo",
   "0001ae5846061bb6": "Hilo en {machine}",
   "eef7f4dacbc3c3f2": "Máquina",

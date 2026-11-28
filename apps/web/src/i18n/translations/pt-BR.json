@@ -1,4 +1,25 @@
 {
+  "ffd3cdd328e21c9d": "Copiar",
+  "09eee2a09293de81": "Mostrar captura de tela",
+  "d2f11845906400a8": "Ocultar captura de tela",
+  "3c41b529396d0117": "Não foi possível copiar. Selecione o texto e copie você mesmo.",
+  "55548e72d8e036fc": "Criando o relatório…",
+  "e2056b1768afcf6a": "Este relatório não tem etapas do navegador registradas.",
+  "2e1ddd86ab7b2ac8": [
+    "Etapas omitidas para encurtar o relatório:",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Verifique se não falta nenhuma preparação necessária."
+  ],
+  "0577c414de5cbab9": "Verifique se há dados privados antes de compartilhar. As etapas podem estar incompletas: somente as ações do navegador concluídas pelo agente são registradas.",
+  "5446f30bcddb40b5": "Prévia do relatório de bug",
+  "b194fa929715055d": "Copiar relatório de bug",
+  "abc4e9d4e8fab7b9": "Markdown do relatório de bug",
+  "33ce29d51d6aa208": "Não foi possível criar o relatório de bug.",
   "23be753133ae6950": "Thread",
   "0001ae5846061bb6": "Thread em {machine}",
   "eef7f4dacbc3c3f2": "Máquina",

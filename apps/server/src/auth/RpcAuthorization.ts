@@ -120,6 +120,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.scheduledTasksSubscribe]: AuthOrchestrationReadScope,
 
   [WS_METHODS.qaRunsSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.qaRunsBugReport]: AuthOrchestrationReadScope,
   [WS_METHODS.qaSuitesSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.qaSuitesGet]: AuthOrchestrationReadScope,
   [WS_METHODS.secretsAnswerRequest]: AuthOrchestrationOperateScope,

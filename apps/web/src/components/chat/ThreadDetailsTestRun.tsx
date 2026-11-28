@@ -47,6 +47,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { ThreadDetailsBugReport } from "./ThreadDetailsBugReport";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { useSaveRunAsRegression } from "./ThreadDetailsRegression";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
@@ -366,6 +367,14 @@ function ScenarioEvidence(props: {
             </ThreadDetailsControl>
           ) : null}
         </div>
+      ) : null}
+      {scenario.verdict === "FAIL" ? (
+        <ThreadDetailsBugReport
+          environmentId={props.environmentId}
+          threadId={props.threadRef.threadId}
+          run={props.run}
+          scenario={scenario}
+        />
       ) : null}
     </div>
   );
