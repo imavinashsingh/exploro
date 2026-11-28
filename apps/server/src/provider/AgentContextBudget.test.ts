@@ -50,6 +50,7 @@ import { EnvironmentThemeService } from "../environmentTheme.ts";
 import { ProviderRegistry } from "./ProviderRegistry.ts";
 import budget from "./agentContextBudget.json" with { type: "json" };
 import * as QaRecorder from "../qa/QaRecorder.ts";
+import * as QaCredentials from "../qa/QaCredentials.ts";
 import * as QaRuns from "../qa/QaRuns.ts";
 import * as QaSuites from "../qa/QaSuites.ts";
 
@@ -81,6 +82,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(RemoteDelegation)({}),
   Layer.mock(ScheduledTaskService)({}),
   Layer.mock(QaRuns.QaRuns)({}),
+  Layer.mock(QaCredentials.QaCredentials)({}),
   Layer.mock(QaSuites.QaSuites)({}),
   Layer.mock(QaRecorder.QaRecorder)({}),
   Layer.mock(SecretRequests)({}),

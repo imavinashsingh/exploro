@@ -106,6 +106,7 @@ import * as QaSuites from "./qa/QaSuites.ts";
 import * as QaRecorder from "./qa/QaRecorder.ts";
 import * as QaRuns from "./qa/QaRuns.ts";
 import * as QaFolders from "./qa/QaFolders.ts";
+import * as QaCredentials from "./qa/QaCredentials.ts";
 import * as DesktopBrowserChannel from "./preview/DesktopBrowserChannel.ts";
 import * as ServerBrowserStream from "./preview/ServerBrowserStream.ts";
 import * as PreviewBrowser from "./preview/PreviewBrowser.ts";
@@ -900,6 +901,7 @@ const layerMakeRoutes = Layer.mergeAll(
         ),
       ),
       Layer.provide(QaFolders.layer),
+      Layer.provideMerge(QaCredentials.layer),
     ),
   ),
   // Links to other environments, shared by Settings (WebSocket) and agents (/mcp).

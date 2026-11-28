@@ -12326,5 +12326,19 @@
   "27d76249d09eb69f": "Review-Leitfaden bereit",
   "faa3bb26abb39c93": "Review-Leitfaden fehlgeschlagen",
   "b7df38b7d8792d78": "Leitfaden öffnen",
-  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden"
+  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden",
+  "1c4bbe47f06280d9": "Name der Zugangsdaten",
+  "6e826d8ece54cd66": "Name der Zugangsdaten, etwa das zugehörige Konto",
+  "1ddadff7b9c156da": "Dieser Name ist bereits gespeichert. Dein Wert wird separat gespeichert, außer du aktualisierst ihn.",
+  "a16052586a4f95f6": "Das gespeicherte aktualisieren. Suiten, die es verwenden, geben den neuen Wert ein.",
+  "bec89d247692ef1d": "Für die Regressionssuiten dieses Projekts merken",
+  "b8b248939142aa27": "Die Website konnte nicht hinzugefügt werden",
+  "121506519d4ed1cd": "Testzugangsdaten {label} entfernen",
+  "6c06dedd7cdf7ae6": "Weitere Website für {label}",
+  "59339eee66c46944": "Die Testzugangsdaten konnten nicht entfernt werden",
+  "1730ee30a5610210": "Website erlauben",
+  "991f5b04987ce885": "Keine Testzugangsdaten. Wenn ein Test nach Anmeldedaten fragt, wähle, sie für Regressionssuiten zu merken.",
+  "b233e561175f5486": "Diese Testzugangsdaten entfernen?",
+  "f4e0635d2308ac55": "Regressionssuiten, die sie eingeben, stoppen an diesem Schritt, bis du sie erneut speicherst.",
+  "e52c6c0fb30f04a6": "Anmeldung"
 }

@@ -105,6 +105,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.qaSuitesCreate]: "qaRuns",
   [WS_METHODS.qaSuitesDelete]: "qaRuns",
   [WS_METHODS.qaSuitesRun]: "qaRuns",
+  [WS_METHODS.qaCredentialsForget]: "qaRuns",
+  [WS_METHODS.qaCredentialsAddSite]: "qaRuns",
   [WS_METHODS.qaSuitesGet]: "qaRuns",
   [WS_METHODS.qaSuitesUpdate]: "qaRuns",
   [WS_METHODS.qaSuitesAcceptBaseline]: "qaRuns",

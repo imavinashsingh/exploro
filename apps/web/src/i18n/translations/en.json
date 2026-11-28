@@ -12335,5 +12335,19 @@
   "27d76249d09eb69f": "Review guide ready",
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
-  "9e91e9a77b664e4e": "Could not start a review guide"
+  "9e91e9a77b664e4e": "Could not start a review guide",
+  "1c4bbe47f06280d9": "Credential name",
+  "6e826d8ece54cd66": "Credential name, such as the account it belongs to",
+  "1ddadff7b9c156da": "This name is already saved. Your value is saved separately unless you update it.",
+  "a16052586a4f95f6": "Update the saved one. Suites that use it will type the new value.",
+  "bec89d247692ef1d": "Remember for this project's regression suites",
+  "b8b248939142aa27": "Could not add the site",
+  "121506519d4ed1cd": "Remove test credential {label}",
+  "6c06dedd7cdf7ae6": "Another site for {label}",
+  "59339eee66c46944": "Could not remove the test credential",
+  "1730ee30a5610210": "Allow site",
+  "991f5b04987ce885": "No test credentials. When a test asks for a sign-in value, choose to remember it for regression suites.",
+  "b233e561175f5486": "Remove this test credential?",
+  "f4e0635d2308ac55": "Regression suites that type it stop at that step until you save it again.",
+  "e52c6c0fb30f04a6": "Sign-in"
 }

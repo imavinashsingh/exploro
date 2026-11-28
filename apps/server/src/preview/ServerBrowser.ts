@@ -36,6 +36,7 @@ import {
   type PreviewAutomationSetColorSchemeInput,
   type PreviewAutomationSnapshotInput,
   type PreviewAutomationStatus,
+  type PreviewAutomationTypeCredentialInput,
   type PreviewAutomationTypeInput,
   type PreviewAutomationUploadInput,
   type PreviewAutomationWaitForInput,
@@ -2934,6 +2935,15 @@ const make = Effect.gen(function* () {
         return withRecordedTarget(tab, input as PreviewAutomationTypeInput, () =>
           recordAction(tab, "type", () =>
             ServerBrowserPage.type(tab.page, input as PreviewAutomationTypeInput),
+          ),
+        );
+      case "typeCredential":
+        return withRecordedTarget(tab, input as PreviewAutomationTypeCredentialInput, () =>
+          recordAction(tab, "type", () =>
+            ServerBrowserPage.typeCredential(
+              tab.page,
+              input as PreviewAutomationTypeCredentialInput,
+            ),
           ),
         );
       case "press":

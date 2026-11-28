@@ -20,6 +20,8 @@ import {
   type PreviewAutomationSnapshot,
   type PreviewAutomationSnapshotMetadata,
   type PreviewAutomationSnapshotStage,
+  type PreviewAutomationTypeCredentialInput,
+  type PreviewAutomationTypeCredentialResult,
   type PreviewAutomationTypeInput,
   type PreviewAutomationUploadInput,
   type PreviewAutomationWaitForInput,
@@ -259,6 +261,12 @@ const checkAssertion = async (
         async () => (await locator.inputValue({ timeout: ASSERTION_POLL_MS })) === assertion.value,
         timeoutMs,
       );
+      // A password field's value never goes into a result, whoever wrote the check.
+      const secret =
+        (await locator.getAttribute("type", { timeout: ASSERTION_POLL_MS }).catch(() => null)) ===
+        "password";
+      if (secret && !ok)
+        return { ok, actual: "The password field holds a different value.", target };
       const value = ok
         ? assertion.value
         : await locator.inputValue({ timeout: ASSERTION_POLL_MS }).catch(() => null);
@@ -1143,6 +1151,41 @@ export const type = async (page: Page, input: PreviewAutomationTypeInput) => {
     await page.keyboard.press("Delete");
   }
   await page.keyboard.insertText(input.text);
+};
+
+/**
+ * Types a credential into one field, within the limits given. The checks and the typing use the
+ * same element, so a navigation between them detaches it and nothing is typed.
+ */
+export const typeCredential = async (
+  page: Page,
+  input: PreviewAutomationTypeCredentialInput,
+): Promise<PreviewAutomationTypeCredentialResult> => {
+  const timeout = input.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const refuse = (message: string) =>
+    new ServerBrowserOperationError({ tag: "PreviewAutomationTargetNotEditableError", message });
+  const element = await targetLocator(page, input)!.elementHandle({ timeout });
+  if (element === null) throw refuse("The field was not found, so the credential was not typed.");
+  try {
+    const frame = await element.ownerFrame();
+    // The browser's own record of the frame's address, which the page cannot rewrite.
+    const url = frame === null ? null : URL.parse(frame.url());
+    const origin = url?.protocol === "https:" || url?.protocol === "http:" ? url.origin : null;
+    if (origin === null)
+      throw refuse("The field's site could not be told, so the credential was not typed.");
+    if (input.allowedOrigins !== undefined && !input.allowedOrigins.includes(origin))
+      throw refuse(
+        `This credential is not allowed on ${origin}. Add that site to it under Test credentials.`,
+      );
+    const password = (await element.getAttribute("type"))?.toLowerCase() === "password";
+    if (input.passwordOnly === true && !password)
+      throw refuse("The target is not a password field, so the password was not typed.");
+    if (input.clear !== false) await element.fill(input.text, { timeout });
+    else await element.type(input.text, { timeout });
+    return { origin, password };
+  } finally {
+    await element.dispose().catch(constVoid);
+  }
 };
 
 export const hover = async (

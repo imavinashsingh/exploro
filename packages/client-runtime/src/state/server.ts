@@ -1876,6 +1876,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:qa-suite:run",
       tag: WS_METHODS.qaSuitesRun,
     }),
+    forgetQaCredential: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:qa-credential:forget",
+      tag: WS_METHODS.qaCredentialsForget,
+    }),
+    addQaCredentialSite: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:qa-credential:add-site",
+      tag: WS_METHODS.qaCredentialsAddSite,
+    }),
     // A command, not a query: the settings dialog reads the suite fresh each time it opens.
     getQaSuite: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:qa-suite:get",

@@ -65,6 +65,7 @@ import { PreviewControlsToolkit } from "./toolkits/previewControls/tools.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import { ThreadToolkit } from "./toolkits/thread/tools.ts";
 import * as QaRecorder from "../qa/QaRecorder.ts";
+import * as QaCredentials from "../qa/QaCredentials.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as QaRuns from "../qa/QaRuns.ts";
 import * as QaSuites from "../qa/QaSuites.ts";
@@ -108,6 +109,7 @@ const layerTest = McpHttpServer.layerPreviewToolkit.pipe(
         isScratchProject: () => Effect.succeed(true),
       }),
       Layer.mock(QaRuns.QaRuns)({}),
+      Layer.mock(QaCredentials.QaCredentials)({}),
       Layer.mock(QaSuites.QaSuites)({}),
       Layer.mock(SecretRequests.SecretRequests)({}),
       ServerSettings.layerTest({}),

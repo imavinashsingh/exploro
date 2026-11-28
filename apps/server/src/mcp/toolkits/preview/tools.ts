@@ -30,6 +30,7 @@ import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
 import * as ServerConfig from "../../../config.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as QaRecorder from "../../../qa/QaRecorder.ts";
+import * as QaCredentials from "../../../qa/QaCredentials.ts";
 import * as SecretRequests from "../../../secrets/SecretRequests.ts";
 
 const dependencies = [
@@ -38,7 +39,7 @@ const dependencies = [
   PreviewAutomationBroker.PreviewAutomationBroker,
 ];
 // Tools that change the page log a replayable step for the thread's QA run.
-const loggingDependencies = [...dependencies, QaRecorder.QaRecorder];
+const loggingDependencies = [...dependencies, QaRecorder.QaRecorder, QaCredentials.QaCredentials];
 const actDependencies = [...loggingDependencies, SecretRequests.SecretRequests];
 
 const PreviewToolFailure = Schema.Union([PreviewAutomationError, OrchestratorMcpFailure]);

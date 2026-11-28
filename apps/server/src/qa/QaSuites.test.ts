@@ -1,4 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
@@ -16,10 +17,12 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import { encode } from "fast-png";
 
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as PreviewAutomationBroker from "../mcp/PreviewAutomationBroker.ts";
@@ -27,6 +30,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
+import * as QaCredentials from "./QaCredentials.ts";
 import * as QaFolders from "./QaFolders.ts";
 import * as QaRecorder from "./QaRecorder.ts";
 import * as QaRuns from "./QaRuns.ts";
@@ -188,6 +192,9 @@ const layer = (options: {
       Layer.provideMerge(recorder),
       Layer.provideMerge(qaRuns),
       Layer.provide(folders),
+      Layer.provideMerge(QaCredentials.layer),
+      Layer.provide(ServerSecretStore.layer),
+      Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
       Layer.provideMerge(PreviewAutomationBroker.layer),
       Layer.provide(PreviewAgentActivity.layer),
       Layer.provide(
@@ -619,6 +626,117 @@ it.layer(NodeServices.layer)("QaSuites", (it) => {
       }).pipe(
         Effect.provide(yield* layer({ baseDir, projectRoot, threadProject: () => threadProject })),
       );
+    }),
+  );
+
+  it.effect("types a remembered credential only through the limited browser operation", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "exploro-qa-cred-app-" });
+      const browser: Browser = {
+        requests: [],
+        missing: [],
+        // The check fails and echoes what the page showed, which here includes the password.
+        absent: [],
+        changedLook: false,
+      };
+      yield* Effect.gen(function* () {
+        const suites = yield* QaSuites.QaSuites;
+        const credentials = yield* QaCredentials.QaCredentials;
+        yield* fakeBrowser(browser);
+        const projectId = ProjectId.make("shop");
+        const credentialId = yield* credentials.remember({
+          projectId,
+          label: "Test password",
+          site: "https://shop.test",
+          passwordOnly: true,
+          value: "pa55-word!",
+          reference: undefined,
+        });
+        yield* credentials.addSite(credentialId, "https://staging.shop.test/login");
+        // A second account under the same name is saved beside the first, which stays as it was.
+        const second = {
+          projectId,
+          label: "Test password",
+          site: "https://shop.test",
+          passwordOnly: true,
+          value: "0ther-pass!",
+          reference: undefined,
+        };
+        const otherId = yield* credentials.remember(second);
+        assert.notStrictEqual(otherId, credentialId);
+        assert.deepStrictEqual(
+          (yield* credentials.list).map((entry) => entry.label),
+          ["Test password (2)", "Test password"],
+        );
+        const valueOf = (id: typeof credentialId) =>
+          Effect.map(credentials.resolve(projectId, id), (found) =>
+            Option.getOrNull(Option.map(found, (credential) => credential.value)),
+          );
+        assert.strictEqual(yield* valueOf(credentialId), "pa55-word!");
+        // Only a chosen update changes one, and never for a site it is not allowed on.
+        assert.strictEqual(
+          yield* credentials.remember({ ...second, replaces: otherId, value: "n3w-pass!" }),
+          otherId,
+        );
+        assert.strictEqual(yield* valueOf(otherId), "n3w-pass!");
+        assert.notStrictEqual(
+          yield* credentials.remember({
+            ...second,
+            replaces: credentialId,
+            site: "https://evil.test",
+          }),
+          credentialId,
+        );
+        assert.strictEqual(yield* valueOf(credentialId), "pa55-word!");
+        // Another project cannot read it, whatever a suite file names.
+        assert.isTrue(
+          Option.isNone(yield* credentials.resolve(ProjectId.make("other"), credentialId)),
+        );
+
+        const { suite } = yield* saveSuite(
+          threadId,
+          [
+            {
+              step: {
+                kind: "type",
+                target: target("Password"),
+                text: `{{cred:${credentialId}}}`,
+              },
+            },
+            { scenario: "Login", checks: [{ kind: "textVisible", text: "Welcome" }] },
+          ],
+          projectId,
+        );
+        const first = yield* suites.run({ suiteIds: [suite.suiteId] });
+        assert.deepStrictEqual(verdicts(first.runs[0]!), [["Login", "PASS"]]);
+        const typed = browser.requests.filter((request) => request.operation === "typeCredential");
+        assert.deepStrictEqual(
+          typed.map((request) => {
+            const {
+              tabId: _tabId,
+              timeoutMs: _timeout,
+              ...input
+            } = request.input as Record<string, unknown>;
+            return input;
+          }),
+          [
+            {
+              text: "pa55-word!",
+              locator: target("Password").selector,
+              allowedOrigins: ["https://shop.test", "https://staging.shop.test"],
+              passwordOnly: true,
+            },
+          ],
+        );
+        assert.isFalse(browser.requests.some((request) => request.operation === "type"));
+        assert.notInclude(JSON.stringify(first.runs[0]), "pa55-word!");
+        assert.notInclude(JSON.stringify(yield* suites.get(suite.suiteId)), "pa55-word!");
+
+        yield* credentials.forget(credentialId);
+        const removed = yield* suites.run({ suiteIds: [suite.suiteId] });
+        assert.include(removed.batch.jobs[0]!.error ?? "", "not saved here");
+      }).pipe(Effect.provide(yield* layer({ projectRoot })));
     }),
   );
 });

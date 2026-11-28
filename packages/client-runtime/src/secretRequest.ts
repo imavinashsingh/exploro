@@ -7,6 +7,9 @@ import {
   type SecretRequestAnswerInput,
   type ServerConfig,
   type ServerSettings,
+  type ProjectId,
+  type QaCredential,
+  type QaCredentialId,
 } from "@t3tools/contracts";
 import { builtInSecretProviderDefinitions } from "@t3tools/secret-provider-definitions/registry";
 import * as Option from "effect/Option";
@@ -212,9 +215,48 @@ export function secretRequestReference(
     : undefined;
 }
 
+/** A sign-in typed in the browser; only then can a regression suite reuse it. */
+export const secretRequestCanRemember = (
+  config: Pick<ServerConfig, "secretRequestRemember"> | null | undefined,
+  item: Pick<SecretRequestItem, "delivery">,
+) => config?.secretRequestRemember === true && item.delivery !== "file";
+
+/** The project's saved credential that already has this name, if any. */
+export const secretRequestNamesake = (
+  credentials: ReadonlyArray<QaCredential> | undefined,
+  projectId: ProjectId | null | undefined,
+  name: string,
+) =>
+  credentials?.find(
+    (credential) =>
+      credential.projectId === projectId &&
+      credential.label.toLowerCase() === name.trim().toLowerCase(),
+  ) ?? null;
+
+/** How to keep a remembered value; without `rememberReplaces` no saved one changes. */
+interface SecretRequestRememberAs {
+  readonly remember?: boolean;
+  readonly rememberName?: string;
+  readonly rememberReplaces?: QaCredentialId | undefined;
+}
+
+const rememberFields = (reply: SecretRequestRememberAs) => {
+  if (reply.remember !== true) return {};
+  const name = reply.rememberName?.trim();
+  return {
+    remember: true,
+    ...(name === undefined || name === "" ? {} : { rememberName: name }),
+    ...(reply.rememberReplaces === undefined ? {} : { rememberReplaces: reply.rememberReplaces }),
+  };
+};
+
 export type SecretRequestReply =
-  | { readonly type: "save"; readonly secret: string }
-  | { readonly type: "reference"; readonly source: SecretRequestSource; readonly reference: string }
+  | ({ readonly type: "save"; readonly secret: string } & SecretRequestRememberAs)
+  | ({
+      readonly type: "reference";
+      readonly source: SecretRequestSource;
+      readonly reference: string;
+    } & SecretRequestRememberAs)
   | { readonly type: "decline" };
 
 export function secretRequestAnswerInput(
@@ -228,14 +270,22 @@ export function secretRequestAnswerInput(
     const reference = secretRequestReference(answer.source, answer.reference);
     return reference === undefined
       ? null
-      : { threadId: item.threadId, turnItemId: item.id, answer: { type: "reference", reference } };
+      : {
+          threadId: item.threadId,
+          turnItemId: item.id,
+          answer: {
+            type: "reference",
+            reference,
+            ...rememberFields(answer),
+          },
+        };
   }
   const secret = answer.secret.trim();
   if (secret.length === 0) return null;
   return {
     threadId: item.threadId,
     turnItemId: item.id,
-    answer: { type: "save", secret },
+    answer: { type: "save", secret, ...rememberFields(answer) },
   };
 }
 

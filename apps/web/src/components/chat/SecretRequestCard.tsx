@@ -2,9 +2,11 @@ import { pipe } from "effect/Function";
 import {
   SECRET_REQUEST_DEFAULT_PLACEHOLDER,
   secretRequestAnswerInput,
+  secretRequestCanRemember,
   secretRequestDisplay,
   secretRequestFailureMessage,
   secretRequestLink,
+  secretRequestNamesake,
   secretRequestPrivacyNote,
   secretRequestReference,
   secretRequestSources,
@@ -19,17 +21,23 @@ import {
 import type {
   EnvironmentId,
   OrchestrationV2ProjectedTurnItem,
+  QaCredentialId,
   SecretProviderId,
+  ThreadId,
 } from "@t3tools/contracts";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useAtomValue } from "@effect/atom-react";
-import { T, useMessages, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { CheckIcon, ExternalLinkIcon, LockIcon, MinusIcon, ShieldCheckIcon } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 
 import { isSecretsFeatureEnabled } from "../../env";
+import { useThreadShell } from "../../state/entities";
+import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { SecretSourceSelect } from "../settings/SecretSourceInput";
 import { WorkLogRow } from "./WorkLog";
@@ -74,6 +82,57 @@ function useSecretRequestSources(environmentId: EnvironmentId) {
     : NO_SOURCES;
 }
 
+/** The credential's name, and the explicit choice to update a saved one with the same name. */
+function RememberDetails(props: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly name: string;
+  readonly replaces: QaCredentialId | undefined;
+  readonly disabled: boolean;
+  readonly onNameChange: (name: string) => void;
+  readonly onReplacesChange: (credentialId: QaCredentialId | undefined) => void;
+}) {
+  const gt = useGT();
+  const nameId = useId();
+  const shell = useThreadShell(scopeThreadRef(props.environmentId, props.threadId));
+  const query = useEnvironmentQuery(
+    serverEnvironment.qaSuitesLive({ environmentId: props.environmentId, input: {} }),
+  );
+  const namesake = secretRequestNamesake(query.data?.credentials, shell?.projectId, props.name);
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <label htmlFor={nameId} className="text-xs text-muted-foreground">
+        <T>Credential name, such as the account it belongs to</T>
+      </label>
+      <Input
+        id={nameId}
+        aria-label={gt("Credential name")}
+        maxLength={120}
+        value={props.name}
+        disabled={props.disabled}
+        onChange={(event) => props.onNameChange(event.currentTarget.value)}
+      />
+      {namesake !== null ? (
+        <>
+          <p className="text-xs text-muted-foreground">
+            <T>This name is already saved. Your value is saved separately unless you update it.</T>
+          </p>
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground has-disabled:cursor-not-allowed">
+            <Checkbox
+              checked={props.replaces === namesake.credentialId}
+              disabled={props.disabled}
+              onCheckedChange={(checked) =>
+                props.onReplacesChange(checked === true ? namesake.credentialId : undefined)
+              }
+            />
+            <T>Update the saved one. Suites that use it will type the new value.</T>
+          </label>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 function PendingSecretRequestForm(props: {
   readonly environmentId: EnvironmentId;
   readonly item: SecretRequestItem;
@@ -90,6 +149,13 @@ function PendingSecretRequestForm(props: {
     reportDefect: false,
   });
   const sources = useSecretRequestSources(props.environmentId);
+  const config = useAtomValue(serverEnvironment.configValueAtom(props.environmentId));
+  const [remember, setRemember] = useState(false);
+  // Null until edited, so the name follows the card's label.
+  const [rememberName, setRememberName] = useState<string | null>(null);
+  const [replaces, setReplaces] = useState<QaCredentialId | undefined>(undefined);
+  const name = rememberName ?? item.label;
+  const rememberAs = { remember, rememberName: name, rememberReplaces: replaces };
   const [sourceId, setSourceId] = useState<SecretProviderId | null>(null);
   const source = sources.find((candidate) => candidate.id === sourceId) ?? null;
   const [secret, setSecret] = useState("");
@@ -126,11 +192,11 @@ function PendingSecretRequestForm(props: {
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (source === null) {
-      void send({ type: "save", secret });
+      void send({ type: "save", secret, ...rememberAs });
     } else if (secretRequestReference(source, reference) === undefined) {
       setError(source.invalidReferenceMessage);
     } else {
-      void send({ type: "reference", source, reference });
+      void send({ type: "reference", source, reference, ...rememberAs });
     }
   };
   const draft = source === null ? secret : reference;
@@ -236,6 +302,30 @@ function PendingSecretRequestForm(props: {
           <T>Save securely</T>
         </Button>
       </div>
+      {secretRequestCanRemember(config, item) ? (
+        <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground has-disabled:cursor-not-allowed">
+          <Checkbox
+            checked={remember}
+            disabled={submitting}
+            onCheckedChange={(checked) => setRemember(checked === true)}
+          />
+          <T>Remember for this project's regression suites</T>
+        </label>
+      ) : null}
+      {remember ? (
+        <RememberDetails
+          environmentId={props.environmentId}
+          threadId={item.threadId}
+          name={name}
+          replaces={replaces}
+          disabled={submitting}
+          onNameChange={(next) => {
+            setRememberName(next);
+            setReplaces(undefined);
+          }}
+          onReplacesChange={setReplaces}
+        />
+      ) : null}
       {error !== null ? (
         <p id={errorId} role="alert" className="text-xs text-destructive">
           {error}

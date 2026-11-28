@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import {
@@ -16,7 +17,11 @@ import {
   type PreviewAutomationStatus,
   type PreviewAutomationDurableTarget,
   type PreviewTabId,
+  type PreviewAutomationTypeCredentialResult,
+  type ProjectId,
+  type QaCredentialId,
   type QaReplayStep,
+  qaSiteOrigin,
   type SecretRef,
 } from "@t3tools/contracts";
 
@@ -26,7 +31,8 @@ import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as QaRecorder from "../../../qa/QaRecorder.ts";
 import * as SecretRequests from "../../../secrets/SecretRequests.ts";
-import { actStep, waitStep } from "../../../qa/qaReplay.ts";
+import * as QaCredentials from "../../../qa/QaCredentials.ts";
+import { actStep, credentialPlaceholder, waitStep } from "../../../qa/qaReplay.ts";
 import { claimPreviewRecording } from "./recordingClaim.ts";
 import { PreviewSnapshotToolkit, PreviewStandardToolkit, PreviewToolkit } from "./tools.ts";
 
@@ -142,7 +148,7 @@ const withSecretText = Effect.fn("PreviewToolkit.withSecretText")(function* (
   input: { readonly text?: string | undefined; readonly secretRef?: SecretRef | undefined },
 ) {
   const { secretRef, ...rest } = input;
-  if (secretRef === undefined) return { input: rest, typedSecret: false };
+  if (secretRef === undefined) return { input: rest, typedSecret: null };
   if (action !== "type") return yield* invalidAct("`secretRef` works only with action `type`.");
   if (rest.text !== undefined) return yield* invalidAct("Pass one of `text` or `secretRef`.");
   const scope = yield* McpInvocationContext.requireThreadMcpCapability("preview");
@@ -150,13 +156,85 @@ const withSecretText = Effect.fn("PreviewToolkit.withSecretText")(function* (
     .getThreadShell(scope.thread.threadId)
     .pipe(Effect.mapError(() => invalidAct("Could not read this thread's project.")));
   if (thread === null) return yield* invalidAct("This thread has no project for its secrets.");
-  const value = yield* (yield* SecretRequests.SecretRequests)
-    .consume({ ref: secretRef, projectId: thread.projectId })
+  const { value, remember } = yield* (yield* SecretRequests.SecretRequests)
+    .consumeDetailed({ ref: secretRef, projectId: thread.projectId })
     .pipe(Effect.mapError((error) => invalidAct(error.message)));
-  return { input: { ...rest, text: value }, typedSecret: true };
+  return {
+    input: { ...rest, text: value },
+    typedSecret: { projectId: thread.projectId, value, remember },
+  };
+});
+
+/**
+ * Types a value the user asked to keep, learning the field it went into, and logs a step a replay
+ * can repeat. Null when the call names no field, which a replay could not find again.
+ */
+const typeRemembered = Effect.fn("PreviewToolkit.typeRemembered")(function* (
+  input: {
+    readonly tabId?: PreviewTabId | undefined;
+    readonly text: string;
+    readonly locator?: string | undefined;
+    readonly selector?: string | undefined;
+    readonly clear?: boolean | undefined;
+    readonly timeoutMs?: number | undefined;
+  },
+  secret: {
+    readonly projectId: ProjectId;
+    readonly value: string;
+    readonly remember: SecretRequests.RememberRequest | undefined;
+  },
+) {
+  const locator = input.locator ?? input.selector;
+  if (locator === undefined || secret.remember === undefined) return null;
+  const raw = yield* invokeTargeted<PreviewAutomationTypeCredentialResult>(
+    "typeCredential",
+    {
+      ...(input.tabId === undefined ? {} : { tabId: input.tabId }),
+      text: input.text,
+      locator,
+      ...(input.clear === undefined ? {} : { clear: input.clear }),
+      ...(input.timeoutMs === undefined ? {} : { timeoutMs: input.timeoutMs }),
+    },
+    input.timeoutMs,
+  );
+  const { target, result } = takeRecordedTarget(raw);
+  const { origin, password, ...shown } = result;
+  const credentials = yield* QaCredentials.QaCredentials;
+  const credentialId =
+    target === null || qaSiteOrigin(origin) === null
+      ? Option.none<QaCredentialId>()
+      : yield* credentials
+          .remember({
+            projectId: secret.projectId,
+            label: secret.remember.label,
+            site: origin,
+            passwordOnly: password,
+            value: secret.value,
+            reference: secret.remember.reference,
+            replaces: secret.remember.replaces,
+          })
+          .pipe(
+            Effect.tapError((error) =>
+              Effect.logWarning("Test credential was not remembered", { error }),
+            ),
+            Effect.option,
+          );
+  yield* logStep(
+    Option.isSome(credentialId) && target !== null
+      ? {
+          kind: "type",
+          target,
+          text: credentialPlaceholder(credentialId.value),
+          clear: true,
+        }
+      : { kind: "unreplayable", action: "type", reason: NOT_REMEMBERED_STEP },
+  );
+  return shown;
 });
 
 const ONE_USE_STEP = "A one-use secret was typed, so a replay cannot type it again.";
+const NOT_REMEMBERED_STEP =
+  "A secret was typed that could not be remembered, so a replay cannot type it again.";
 
 const handlers = {
   preview_dialog: McpToolAccess.actsAsCaller((input) =>
@@ -237,6 +315,10 @@ const handlers = {
       const decoded = yield* decodeActInput[action](resolved).pipe(
         Effect.mapError((cause) => invalidAct(cause.message)),
       );
+      if (typedSecret?.remember !== undefined && "text" in decoded) {
+        const remembered = yield* typeRemembered(decoded, typedSecret);
+        if (remembered !== null) return remembered;
+      }
       const raw = yield* invokeTargeted<object>(
         action,
         decoded,

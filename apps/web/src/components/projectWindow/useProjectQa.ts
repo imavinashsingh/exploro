@@ -49,7 +49,10 @@ export function useProjectQa(
   const batches = (query.data?.batches ?? []).filter((batch) =>
     batch.jobs.some((job) => suiteIds.has(job.suiteId)),
   );
-  return { suites, batches, error: query.error, isPending: query.isPending };
+  const credentials = (query.data?.credentials ?? []).filter(
+    (credential) => credential.projectId === projectId,
+  );
+  return { suites, batches, credentials, error: query.error, isPending: query.isPending };
 }
 
 /** How many of the project's most recently updated threads the Runs tab and map read. */

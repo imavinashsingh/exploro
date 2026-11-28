@@ -4,6 +4,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   EnvironmentId,
   PreviewTabId,
+  PREVIEW_AUTOMATION_SERVER_OPERATIONS,
   ProviderInstanceId,
   SecretRef,
   SecretRequestError,
@@ -27,6 +28,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { liveThreadsLayer } from "../../McpToolAccess.testkit.ts";
 import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
+import * as QaCredentials from "../../../qa/QaCredentials.ts";
 import * as QaRecorder from "../../../qa/QaRecorder.ts";
 import * as SecretRequests from "../../../secrets/SecretRequests.ts";
 import { layerStandard } from "./handlers.ts";
@@ -133,6 +135,7 @@ it.effect("preview_open navigates the opened tab to a dev server in one tool cal
           stepPerformed: (_threadId, step) => Effect.sync(() => void loggedSteps.push(step)),
         }),
         Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(QaCredentials.QaCredentials)({}),
       ).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
     ),
   ),
@@ -140,24 +143,35 @@ it.effect("preview_open navigates the opened tab to a dev server in one tool cal
 
 const ref = SecretRef.make(`secret-ref:${"a".repeat(32)}`);
 const passwordField = { selector: 'internal:label="Password"i', display: "getByLabel('Password')" };
-/** A one-use secret. */
+const rememberedRef = SecretRef.make(`secret-ref:${"b".repeat(32)}`);
+const credentialId = "qa-cred-0123456789abcdef01234567";
+/** One-use secrets; the second asks to be remembered for suites. */
 const secretRequestsLayer = () => {
-  const refs = new Map<SecretRef, string>([[ref, "hunter2!"]]);
+  const refs = new Map<SecretRef, { value: string; label?: string }>([
+    [ref, { value: "hunter2!" }],
+    [rememberedRef, { value: "s3cret!", label: "Test password" }],
+  ]);
   return Layer.mock(SecretRequests.SecretRequests)({
-    consume: (input) =>
+    consumeDetailed: (input) =>
       Effect.suspend(() => {
-        const value = refs.get(input.ref);
-        if (value === undefined)
+        const stored = refs.get(input.ref);
+        if (stored === undefined)
           return Effect.fail(new SecretRequestError({ reason: "ref_unavailable" }));
         refs.delete(input.ref);
-        return Effect.succeed(value);
+        return Effect.succeed({
+          value: stored.value,
+          remember: stored.label === undefined ? undefined : { label: stored.label },
+        });
       }),
   });
 };
 
+const savedCredentials: Array<{ label: string; site: string; passwordOnly: boolean }> = [];
+
 it.effect("preview_act types a secretRef's value unseen and consumes it once", () =>
   Effect.gen(function* () {
     loggedSteps.length = 0;
+    savedCredentials.length = 0;
     const scope = yield* McpInvocationContext.McpInvocationContext;
     const broker = yield* PreviewAutomationBroker.PreviewAutomationBroker;
     const connected = yield* Deferred.make<void>();
@@ -165,6 +179,7 @@ it.effect("preview_act types a secretRef's value unseen and consumes it once", (
     const events = yield* broker.connect({
       clientId: "client-1",
       environmentId: scope.environmentId,
+      supportedOperations: [...PREVIEW_AUTOMATION_SERVER_OPERATIONS],
     });
     yield* Stream.runForEach(events, (event) => {
       if (event.type === "connected") return Deferred.succeed(connected, undefined);
@@ -174,7 +189,10 @@ it.effect("preview_act types a secretRef's value unseen and consumes it once", (
         connectionId: event.connectionId,
         requestId: event.request.requestId,
         ok: true,
-        result: { recordedTarget: passwordField },
+        result:
+          event.request.operation === "typeCredential"
+            ? { recordedTarget: passwordField, origin: "https://shop.test", password: true }
+            : { recordedTarget: passwordField },
       });
     }).pipe(Effect.forkScoped);
     yield* Deferred.await(connected);
@@ -200,6 +218,20 @@ it.effect("preview_act types a secretRef's value unseen and consumes it once", (
     const both = yield* Effect.flip(act({ secretRef: ref, text: "x" }));
     expect(both.message).toContain("Pass one of");
     expect(requests.filter((request) => request.operation === "type")).toHaveLength(1);
+
+    // A remembered value is saved with the site and field it went into, and its step replays.
+    const remembered = yield* act({ secretRef: rememberedRef });
+    expect(JSON.stringify(remembered.at(-1)?.result)).not.toContain("s3cret!");
+    expect(JSON.stringify(remembered.at(-1)?.result)).not.toContain("origin");
+    expect(loggedSteps.at(-1)).toEqual({
+      kind: "type",
+      target: passwordField,
+      text: `{{cred:${credentialId}}}`,
+      clear: true,
+    });
+    expect(savedCredentials).toEqual([
+      { label: "Test password", site: "https://shop.test", passwordOnly: true },
+    ]);
   }).pipe(
     Effect.provideService(McpInvocationContext.McpInvocationContext, {
       environmentId: EnvironmentId.make("environment-1"),
@@ -221,6 +253,13 @@ it.effect("preview_act types a secretRef's value unseen and consumes it once", (
           stepPerformed: (_threadId, step) => Effect.sync(() => void loggedSteps.push(step)),
         }),
         secretRequestsLayer(),
+        Layer.mock(QaCredentials.QaCredentials)({
+          remember: ({ label, site, passwordOnly }) =>
+            Effect.sync(() => {
+              savedCredentials.push({ label, site, passwordOnly });
+              return credentialId;
+            }),
+        }),
       ).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
     ),
   ),

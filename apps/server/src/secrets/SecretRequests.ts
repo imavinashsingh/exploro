@@ -5,9 +5,10 @@
 import {
   CommandId,
   SecretRef,
+  SecretReference,
   SecretRequestError,
   type ProjectId,
-  type SecretReference,
+  QaCredentialId,
   type SecretRequestAnswerInput,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -37,11 +38,20 @@ const SECRET_REF_TTL_MS = 24 * 60 * 60 * 1000;
 const STORE_NAME_PATTERN = /^(secret-request-[0-9a-f]{32})\.bin$/;
 const FILE_NAME_PATTERN = /^[0-9a-f]{32}(\.partial)?$/;
 
+/** What the user asked to keep for regression suites when the value is typed. */
+const RememberRequest = Schema.Struct({
+  label: Schema.String,
+  reference: Schema.optionalKey(SecretReference),
+  replaces: Schema.optionalKey(QaCredentialId),
+});
+export type RememberRequest = typeof RememberRequest.Type;
+
 const StoredSecret = Schema.fromJsonString(
   Schema.Struct({
     projectId: Schema.String,
     value: Schema.String,
     savedAt: Schema.Number,
+    remember: Schema.optionalKey(RememberRequest),
   }),
 );
 const encodeStored = Schema.encodeEffect(StoredSecret);
@@ -59,6 +69,14 @@ export class SecretRequests extends Context.Service<
       readonly ref: SecretRef;
       readonly projectId: ProjectId;
     }) => Effect.Effect<string, SecretRequestError>;
+    /** `consume`, plus whether the user asked to remember the value for regression suites. */
+    readonly consumeDetailed: (input: {
+      readonly ref: SecretRef;
+      readonly projectId: ProjectId;
+    }) => Effect.Effect<
+      { readonly value: string; readonly remember: RememberRequest | undefined },
+      SecretRequestError
+    >;
     /** Moves a saved `file` request's value to an owner-only file and returns its path. */
     readonly saveToFile: (input: {
       readonly threadId: ThreadId;
@@ -145,10 +163,24 @@ const make = Effect.gen(function* () {
       // Create before recording so racing answers cannot overwrite values or show saved before storage.
       // Existing values on pending cards finish earlier saves whose recording failed.
       if (secret !== undefined) {
+        // A `file` request goes to the agent's shell, which no replay types.
+        const remember =
+          input.answer.type !== "decline" &&
+          input.answer.remember === true &&
+          item.delivery !== "file"
+            ? {
+                label: input.answer.rememberName ?? item.label,
+                ...(input.answer.rememberReplaces === undefined
+                  ? {}
+                  : { replaces: input.answer.rememberReplaces }),
+                ...(input.answer.type === "reference" ? { reference: input.answer.reference } : {}),
+              }
+            : undefined;
         const encoded = yield* encodeStored({
           projectId: records.thread.projectId,
           value: secret,
           savedAt: yield* Clock.currentTimeMillis,
+          ...(remember === undefined ? {} : { remember }),
         }).pipe(Effect.orDie);
         yield* store
           .create(
@@ -227,16 +259,17 @@ const make = Effect.gen(function* () {
 
   // Serialize get/remove so concurrent consumers cannot read the same one-use ref.
   const consumeLock = yield* Semaphore.make(1);
-  const consume: SecretRequests["Service"]["consume"] = (input) =>
+  const consumeDetailed: SecretRequests["Service"]["consumeDetailed"] = (input) =>
     consumeRef(input).pipe(
       consumeLock.withPermits(1),
       Effect.tap(() => Metrics.increment(Metrics.secretRefsConsumedTotal, { result: "used" })),
       Effect.tapError(() =>
         Metrics.increment(Metrics.secretRefsConsumedTotal, { result: "rejected" }),
       ),
-      Effect.map(({ value }) => value),
       Effect.withSpan("SecretRequests.consume"),
     );
+  const consume: SecretRequests["Service"]["consume"] = (input) =>
+    consumeDetailed(input).pipe(Effect.map(({ value }) => value));
 
   /** A live ref's record, left in the store. */
   const readRef = Effect.fn("SecretRequests.readRef")(function* (input: {
@@ -258,7 +291,7 @@ const make = Effect.gen(function* () {
       yield* removeLogged(storeName(input.ref));
       return yield* new SecretRequestError({ reason: "ref_expired" });
     }
-    return { value: decoded.value.value };
+    return { value: decoded.value.value, remember: decoded.value.remember };
   });
 
   const consumeRef = Effect.fn("SecretRequests.consumeRef")(function* (input: {
@@ -394,7 +427,14 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
-  return SecretRequests.of({ answer, savedRef, consume, saveToFile, savePasted });
+  return SecretRequests.of({
+    answer,
+    savedRef,
+    consume,
+    consumeDetailed,
+    saveToFile,
+    savePasted,
+  });
 });
 
 export const layer = Layer.effect(SecretRequests, make);

@@ -1,9 +1,11 @@
 import {
   SECRET_REQUEST_DEFAULT_PLACEHOLDER,
   secretRequestAnswerInput,
+  secretRequestCanRemember,
   secretRequestDisplay,
   secretRequestFailureMessage,
   secretRequestLink,
+  secretRequestNamesake,
   secretRequestPrivacyNote,
   secretRequestReference,
   secretRequestSources,
@@ -17,8 +19,11 @@ import {
 import type {
   EnvironmentId,
   OrchestrationV2ProjectedTurnItem,
+  QaCredentialId,
   SecretProviderId,
+  ThreadId,
 } from "@t3tools/contracts";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
@@ -27,11 +32,14 @@ import { View, type ColorValue } from "react-native";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { SecretTextInput } from "../../components/ui/SecretTextInput";
+import { useThreadShell } from "../../state/entities";
+import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
+import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 
 const LOCK_SYMBOL: AppSymbolName = { ios: "lock", android: "lock" };
 const PRIVATE_SYMBOL: AppSymbolName = { ios: "checkmark.shield", android: "lock" };
@@ -70,6 +78,61 @@ export function SecretRequestCard(props: {
   );
 }
 
+/** The credential's name, and the explicit choice to update a saved one with the same name. */
+function RememberDetails(props: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly name: string;
+  readonly replaces: QaCredentialId | undefined;
+  readonly disabled: boolean;
+  readonly onNameChange: (name: string) => void;
+  readonly onReplacesChange: (credentialId: QaCredentialId | undefined) => void;
+}) {
+  const gt = useGT();
+  const shell = useThreadShell(scopeThreadRef(props.environmentId, props.threadId));
+  const query = useEnvironmentQuery(
+    serverEnvironment.qaSuitesLive({ environmentId: props.environmentId, input: {} }),
+  );
+  const namesake = secretRequestNamesake(query.data?.credentials, shell?.projectId, props.name);
+  return (
+    <View className="gap-2">
+      <Text className="font-sans text-sm text-foreground-muted">
+        {gt("Credential name, such as the account it belongs to")}
+      </Text>
+      <TextInput
+        accessibilityLabel={gt("Credential name")}
+        maxLength={120}
+        value={props.name}
+        onChangeText={props.onNameChange}
+        editable={!props.disabled}
+        autoCorrect={false}
+      />
+      {namesake !== null ? (
+        <>
+          <Text className="font-sans text-sm text-foreground-muted">
+            {gt("This name is already saved. Your value is saved separately unless you update it.")}
+          </Text>
+          <View className="flex-row items-center justify-between gap-3">
+            <Text className="flex-1 font-sans text-sm text-foreground-muted">
+              {gt("Update the saved one. Suites that use it will type the new value.")}
+            </Text>
+            <ThemedSwitch
+              accessibilityLabel={gt(
+                "Update the saved one. Suites that use it will type the new value.",
+              )}
+              disabled={props.disabled}
+              onValueChange={(next) =>
+                props.onReplacesChange(next ? namesake.credentialId : undefined)
+              }
+              value={props.replaces === namesake.credentialId}
+            />
+          </View>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
 function PendingSecretRequestForm(props: {
   readonly environmentId: EnvironmentId;
   readonly item: SecretRequestItem;
@@ -89,6 +152,12 @@ function PendingSecretRequestForm(props: {
   const [sourceId, setSourceId] = useState<SecretProviderId | null>(null);
   const source = sources.find((candidate) => candidate.id === sourceId) ?? null;
   const [secret, setSecret] = useState("");
+  const [remember, setRemember] = useState(false);
+  // Null until edited, so the name follows the card's label.
+  const [rememberName, setRememberName] = useState<string | null>(null);
+  const [replaces, setReplaces] = useState<QaCredentialId | undefined>(undefined);
+  const name = rememberName ?? item.label;
+  const rememberAs = { remember, rememberName: name, rememberReplaces: replaces };
   const [reference, setReference] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -116,11 +185,11 @@ function PendingSecretRequestForm(props: {
   };
   const save = () => {
     if (source === null) {
-      void send({ type: "save", secret });
+      void send({ type: "save", secret, ...rememberAs });
     } else if (secretRequestReference(source, reference) === undefined) {
       setError(source.invalidReferenceMessage);
     } else {
-      void send({ type: "reference", source, reference });
+      void send({ type: "reference", source, reference, ...rememberAs });
     }
   };
   const draft = source === null ? secret : reference;
@@ -186,7 +255,7 @@ function PendingSecretRequestForm(props: {
           value={secret}
           onChangeText={setSecret}
           editable={!submitting}
-          onSubmitEditing={(value) => void send({ type: "save", secret: value })}
+          onSubmitEditing={(value) => void send({ type: "save", secret: value, ...rememberAs })}
         />
       ) : (
         <TextInput
@@ -212,6 +281,33 @@ function PendingSecretRequestForm(props: {
           onSubmitEditing={save}
         />
       )}
+      {secretRequestCanRemember(config, item) ? (
+        <View className="flex-row items-center justify-between gap-3">
+          <Text className="flex-1 font-sans text-sm text-foreground-muted">
+            {gt("Remember for this project's regression suites")}
+          </Text>
+          <ThemedSwitch
+            accessibilityLabel={gt("Remember for this project's regression suites")}
+            disabled={submitting}
+            onValueChange={setRemember}
+            value={remember}
+          />
+        </View>
+      ) : null}
+      {remember ? (
+        <RememberDetails
+          environmentId={props.environmentId}
+          threadId={item.threadId}
+          name={name}
+          replaces={replaces}
+          disabled={submitting}
+          onNameChange={(next) => {
+            setRememberName(next);
+            setReplaces(undefined);
+          }}
+          onReplacesChange={setReplaces}
+        />
+      ) : null}
       {error !== null ? (
         <Text
           accessibilityRole="alert"
