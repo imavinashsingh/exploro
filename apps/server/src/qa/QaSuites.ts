@@ -40,6 +40,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
@@ -56,12 +57,15 @@ import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import { capturePage } from "./qaCapture.ts";
+import * as QaCredentials from "./QaCredentials.ts";
 import * as QaFolders from "./QaFolders.ts";
 import * as QaRecorder from "./QaRecorder.ts";
 import {
   applyParams,
   assertionFor,
   buildSuite,
+  credentialIdOf,
+  redactValues,
   describeCheck,
   describeStep,
   editRefusal,
@@ -91,6 +95,26 @@ const NO_PAGE = {
   actionTimeline: [],
 };
 const KEPT_BATCHES = 10;
+
+/** The captured page with any typed credential removed from its address, title and logs. */
+const redactPage = (
+  page: QaRuns.QaPageCapture,
+  values: ReadonlyArray<string>,
+): QaRuns.QaPageCapture => {
+  if (values.length === 0) return page;
+  const hide = (text: string) =>
+    redactValues(
+      redactValues(text, values),
+      values.map((value) => encodeURIComponent(value)),
+    );
+  return {
+    ...page,
+    url: page.url === null ? null : hide(page.url),
+    title: page.title === null ? null : hide(page.title),
+    consoleEntries: page.consoleEntries.map((entry) => ({ ...entry, text: hide(entry.text) })),
+    networkEntries: page.networkEntries.map((entry) => ({ ...entry, url: hide(entry.url) })),
+  };
+};
 
 export interface QaRegressionResult {
   readonly batch: QaRegressionBatch;
@@ -183,6 +207,7 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const qaRuns = yield* QaRuns.QaRuns;
   const folders = yield* QaFolders.QaFolders;
+  const credentials = yield* QaCredentials.QaCredentials;
   const recorder = yield* QaRecorder.QaRecorder;
   const broker = yield* PreviewAutomationBroker.PreviewAutomationBroker;
   const threads = yield* ThreadManagementService.ThreadManagementService;
@@ -581,9 +606,23 @@ const make = Effect.gen(function* () {
     );
     const origin = suite.site === null ? null : qaSiteOrigin(suite.site);
     const steps: Array<QaReplayStep> = [];
+    // Kept apart from the steps, so a value never reaches a description or a saved suite.
+    const typed = new Map<number, QaCredentials.QaResolvedCredential>();
     for (const step of withParams.steps) {
       if (step.kind === "navigate") {
         steps.push({ ...step, url: rebaseUrl(step.url, origin, baseUrl) });
+      } else if (step.kind === "type" && credentialIdOf(step.text) !== null) {
+        const credential =
+          suite.projectId === null
+            ? Option.none<QaCredentials.QaResolvedCredential>()
+            : yield* credentials.resolve(suite.projectId, credentialIdOf(step.text)!);
+        if (Option.isNone(credential) || step.target === null)
+          return yield* new QaRunError({
+            message:
+              "The suite types a test credential that is not saved here. Sign in again in a test run, tick Remember on the card, and save the suite again.",
+          });
+        typed.set(steps.length, credential.value);
+        steps.push(step);
       } else if (step.kind === "type") {
         const filled = fillSecrets(step.text, secrets);
         if ("missing" in filled)
@@ -593,7 +632,7 @@ const make = Effect.gen(function* () {
         steps.push({ ...step, text: filled.text });
       } else steps.push(step);
     }
-    return { steps, scenarios: withParams.scenarios, unfilled: withParams.steps };
+    return { steps, scenarios: withParams.scenarios, unfilled: withParams.steps, typed };
   });
 
   const readBaseline = (suiteId: QaSuiteId, index: number) =>
@@ -618,11 +657,30 @@ const make = Effect.gen(function* () {
       readonly steps: ReadonlyArray<QaReplayStep>;
       readonly scenarios: ReadonlyArray<QaSuiteScenario>;
       readonly unfilled: ReadonlyArray<QaReplayStep>;
+      readonly typed: ReadonlyMap<number, QaCredentials.QaResolvedCredential>;
     },
     heal: boolean,
   ) {
     const threadId = suite.sourceThreadId;
-    const { steps, scenarios } = prepared;
+    const { steps, scenarios, typed } = prepared;
+    const secretValues = [...typed.values()].map((credential) => credential.value);
+    const hide = (text: string) => redactValues(text, secretValues);
+    /** A replayed step; a credential's goes through the browser operation that limits it. */
+    const requestFor = (step: QaReplayStep, index: number) => {
+      const credential = typed.get(index);
+      if (credential === undefined || step.kind !== "type" || step.target === null)
+        return stepRequest(step);
+      return {
+        operation: "typeCredential",
+        input: {
+          text: credential.value,
+          locator: step.target.selector,
+          allowedOrigins: credential.sites,
+          passwordOnly: credential.passwordOnly,
+          timeoutMs: STEP_TIMEOUT_MS,
+        },
+      } as const;
+    };
     // Typed text is described as saved, so reports show placeholders, never the filled passwords.
     const described = steps.map((step, index) =>
       describeStep(step.kind === "type" ? (prepared.unfilled[index] ?? step) : step),
@@ -665,7 +723,7 @@ const make = Effect.gen(function* () {
       });
       const answer = yield* textGeneration.generateLocatorHeal({
         cwd: config.cwd,
-        prompt: healPrompt(step, String(snapshot.accessibilityTree)),
+        prompt: hide(healPrompt(step, String(snapshot.accessibilityTree))),
         modelSelection,
         projectId: suite.projectId,
       });
@@ -720,9 +778,16 @@ const make = Effect.gen(function* () {
           readonly actual?: string;
           readonly visual?: QaRuns.QaReplayVisual;
         }) => {
-          const { visual, ...evidence } = input;
+          const { visual, ...given } = input;
+          const evidence = {
+            ...given,
+            note: hide(given.note),
+            ...(given.expected === undefined ? {} : { expected: hide(given.expected) }),
+            ...(given.actual === undefined ? {} : { actual: hide(given.actual) }),
+          };
           return capturePage(broker, scope, tabId).pipe(
             Effect.orElseSucceed(() => NO_PAGE),
+            Effect.map((page) => redactPage(page, secretValues)),
             Effect.flatMap((page) =>
               qaRuns.recordReplayedScenario(
                 threadId,
@@ -749,7 +814,7 @@ const make = Effect.gen(function* () {
         }
         for (; next < scenario.stepCount; next++) {
           const step = steps[next];
-          const request = step === undefined ? null : stepRequest(step);
+          const request = step === undefined ? null : requestFor(step, next);
           const failed =
             step === undefined || request === null
               ? "The step cannot be replayed."
@@ -1078,9 +1143,10 @@ const make = Effect.gen(function* () {
     return { batchId: batch.batchId };
   });
 
-  const snapshot = lock
-    .withPermit(load())
-    .pipe(Effect.map((suites) => ({ suites: suites.map(summaryOf), batches })));
+  const snapshot = Effect.all({
+    suites: lock.withPermit(load()).pipe(Effect.map((suites) => suites.map(summaryOf))),
+    credentials: credentials.list,
+  }).pipe(Effect.map((parts) => ({ ...parts, batches })));
 
   return QaSuites.of({
     create,
@@ -1092,7 +1158,9 @@ const make = Effect.gen(function* () {
         const subscription = yield* PubSub.subscribe(changes);
         return Stream.concat(
           Stream.fromEffect(snapshot),
-          Stream.fromSubscription(subscription).pipe(Stream.mapEffect(() => snapshot)),
+          Stream.merge(Stream.fromSubscription(subscription), credentials.changes).pipe(
+            Stream.mapEffect(() => snapshot),
+          ),
         );
       }),
     ),

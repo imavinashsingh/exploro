@@ -52,6 +52,7 @@ export const PREVIEW_AUTOMATION_SERVER_OPERATIONS = [
   "select",
   "drag",
   "check",
+  "typeCredential",
 ] as const;
 export const PreviewAutomationOperation = Schema.Literals(PREVIEW_AUTOMATION_SERVER_OPERATIONS);
 export type PreviewAutomationOperation = typeof PreviewAutomationOperation.Type;
@@ -404,6 +405,23 @@ export const PreviewAutomationTypeInput = Schema.Struct({
   ),
 );
 export type PreviewAutomationTypeInput = typeof PreviewAutomationTypeInput.Type;
+
+/** Server-only: types a credential into one named field, within the limits given. */
+export interface PreviewAutomationTypeCredentialInput {
+  readonly text: string;
+  readonly locator: string;
+  readonly clear?: boolean | undefined;
+  /** The frame holding the field must be on one of these; absent while it is first entered. */
+  readonly allowedOrigins?: ReadonlyArray<string> | undefined;
+  readonly passwordOnly?: boolean | undefined;
+  readonly timeoutMs?: number | undefined;
+}
+
+export interface PreviewAutomationTypeCredentialResult {
+  /** The origin of the frame that held the field. */
+  readonly origin: string;
+  readonly password: boolean;
+}
 
 export const PreviewAutomationPressInput = Schema.Struct({
   ...PreviewAutomationTabTargetFields,

@@ -67,7 +67,7 @@ export const QaReplayStep = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("type"),
     target: Schema.NullOr(Target),
-    /** `{{secret:N}}` is the Nth password given in the thread. */
+    /** `{{secret:N}}` is the Nth password given in the thread; `{{cred:<id>}}` a remembered one. */
     text: Schema.String,
     clear: Schema.optional(Schema.Boolean),
   }),
@@ -294,6 +294,32 @@ export const QaSuiteSummary = Schema.Struct({
 });
 export type QaSuiteSummary = typeof QaSuiteSummary.Type;
 
+export const QaCredentialId = TrimmedNonEmptyString.check(
+  Schema.isPattern(/^qa-cred-[0-9a-f]{24}$/),
+);
+export type QaCredentialId = typeof QaCredentialId.Type;
+
+/** A sign-in value the user chose to remember for a project's suites; it stays on the server. */
+export const QaCredential = Schema.Struct({
+  credentialId: QaCredentialId,
+  projectId: ProjectId,
+  label: Schema.String,
+  /** The origins replays may type it on: where it was entered, plus ones the user added. */
+  sites: Schema.Array(Schema.String),
+  /** It was typed into a password field, so replays type it nowhere else. */
+  passwordOnly: Schema.Boolean,
+  savedAt: Schema.String,
+});
+export type QaCredential = typeof QaCredential.Type;
+
+export const QaCredentialForgetInput = Schema.Struct({ credentialId: QaCredentialId });
+export type QaCredentialForgetInput = typeof QaCredentialForgetInput.Type;
+export const QaCredentialAddSiteInput = Schema.Struct({
+  credentialId: QaCredentialId,
+  url: Schema.String.check(Schema.isMaxLength(2048)),
+});
+export type QaCredentialAddSiteInput = typeof QaCredentialAddSiteInput.Type;
+
 export const QaVerdictCounts = Schema.Struct({
   pass: NonNegativeInt,
   fail: NonNegativeInt,
@@ -327,6 +353,7 @@ export type QaRegressionBatch = typeof QaRegressionBatch.Type;
 
 export const QaSuitesSnapshot = Schema.Struct({
   suites: Schema.Array(QaSuiteSummary),
+  credentials: Schema.Array(QaCredential).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   /** Recent batches since the server started, newest first. */
   batches: Schema.Array(QaRegressionBatch).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
 });

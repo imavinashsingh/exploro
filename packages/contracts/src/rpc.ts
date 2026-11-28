@@ -418,6 +418,8 @@ import {
   QaSuiteCreateInput,
   QaSuiteCreateResult,
   QaSuiteDeleteInput,
+  QaCredentialAddSiteInput,
+  QaCredentialForgetInput,
   QaSuiteDeleteResult,
   QaSuiteRunInput,
   QaSuiteRunStarted,
@@ -604,6 +606,8 @@ export const WS_METHODS = {
   qaSuitesCreate: "qaSuites.create",
   qaSuitesDelete: "qaSuites.delete",
   qaSuitesRun: "qaSuites.run",
+  qaCredentialsForget: "qaCredentials.forget",
+  qaCredentialsAddSite: "qaCredentials.addSite",
   qaSuitesGet: "qaSuites.get",
   qaSuitesUpdate: "qaSuites.update",
   qaSuitesAcceptBaseline: "qaSuites.acceptBaseline",
@@ -2218,6 +2222,16 @@ const WsQaSuitesDeleteRpc = Rpc.make(WS_METHODS.qaSuitesDelete, {
   success: QaSuiteDeleteResult,
   error: qaRunErrors,
 });
+const WsQaCredentialsForgetRpc = Rpc.make(WS_METHODS.qaCredentialsForget, {
+  payload: QaCredentialForgetInput,
+  success: QaCredentialForgetInput,
+  error: qaRunErrors,
+});
+const WsQaCredentialsAddSiteRpc = Rpc.make(WS_METHODS.qaCredentialsAddSite, {
+  payload: QaCredentialAddSiteInput,
+  success: QaCredentialForgetInput,
+  error: qaRunErrors,
+});
 const WsQaSuitesRunRpc = Rpc.make(WS_METHODS.qaSuitesRun, {
   payload: QaSuiteRunInput,
   success: QaSuiteRunStarted,
@@ -2415,6 +2429,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsQaSuitesCreateRpc,
   WsQaSuitesDeleteRpc,
   WsQaSuitesRunRpc,
+  WsQaCredentialsForgetRpc,
+  WsQaCredentialsAddSiteRpc,
   WsQaSuitesGetRpc,
   WsQaSuitesUpdateRpc,
   WsQaSuitesAcceptBaselineRpc,

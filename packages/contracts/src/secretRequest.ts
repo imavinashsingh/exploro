@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
+import { QaCredentialId } from "./qaRuns.ts";
 import { SecretReference } from "./secretReference.ts";
 
 /** The http(s) page a secret card may open, or null for anything else. */
@@ -14,6 +15,14 @@ export function secretRequestPageUrl(value: string): URL | null {
   }
 }
 
+/** How a remembered value is kept. Without `rememberReplaces` it never overwrites a saved one. */
+const rememberAs = {
+  /** The credential's name; the card's label when absent. */
+  rememberName: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(120))),
+  /** The saved credential the user chose to update with this value. */
+  rememberReplaces: Schema.optionalKey(QaCredentialId),
+};
+
 /** Server stores the value under a one-use SecretRef; the thread learns only status. */
 export const SecretRequestAnswerInput = Schema.Struct({
   threadId: ThreadId,
@@ -22,10 +31,18 @@ export const SecretRequestAnswerInput = Schema.Struct({
     Schema.Struct({
       type: Schema.Literal("save"),
       secret: TrimmedNonEmptyString,
+      /** Keep it for regression suites; only servers advertising `secretRequestRemember` do. */
+      remember: Schema.optionalKey(Schema.Boolean),
+      ...rememberAs,
     }),
     Schema.Struct({ type: Schema.Literal("decline") }),
     /** Read once through a configured secret provider; only servers advertising `secretRequestReferences` accept it. */
-    Schema.Struct({ type: Schema.Literal("reference"), reference: SecretReference }),
+    Schema.Struct({
+      type: Schema.Literal("reference"),
+      reference: SecretReference,
+      remember: Schema.optionalKey(Schema.Boolean),
+      ...rememberAs,
+    }),
   ]),
 });
 export type SecretRequestAnswerInput = typeof SecretRequestAnswerInput.Type;

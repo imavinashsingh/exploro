@@ -79,6 +79,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.qaSuitesCreate]: AuthOrchestrationOperateScope,
   [WS_METHODS.qaSuitesDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.qaSuitesRun]: AuthOrchestrationOperateScope,
+  [WS_METHODS.qaCredentialsForget]: AuthOrchestrationOperateScope,
+  [WS_METHODS.qaCredentialsAddSite]: AuthOrchestrationOperateScope,
   [WS_METHODS.qaSuitesUpdate]: AuthOrchestrationOperateScope,
   [WS_METHODS.qaSuitesAcceptBaseline]: AuthOrchestrationOperateScope,
   [WS_METHODS.qaSuitesResolveProposal]: AuthOrchestrationOperateScope,

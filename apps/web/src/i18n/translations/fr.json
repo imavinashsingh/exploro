@@ -12326,5 +12326,19 @@
   "27d76249d09eb69f": "Guide de revue prêt",
   "faa3bb26abb39c93": "Échec du guide de revue",
   "b7df38b7d8792d78": "Ouvrir le guide",
-  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue"
+  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue",
+  "1c4bbe47f06280d9": "Nom de l’identifiant",
+  "6e826d8ece54cd66": "Nom de l’identifiant, par exemple le compte concerné",
+  "1ddadff7b9c156da": "Ce nom est déjà enregistré. Votre valeur est enregistrée à part, sauf si vous le mettez à jour.",
+  "a16052586a4f95f6": "Mettre à jour celui enregistré. Les suites qui l’utilisent saisiront la nouvelle valeur.",
+  "bec89d247692ef1d": "Mémoriser pour les suites de régression de ce projet",
+  "b8b248939142aa27": "Impossible d’ajouter le site",
+  "121506519d4ed1cd": "Supprimer l’identifiant de test {label}",
+  "6c06dedd7cdf7ae6": "Autre site pour {label}",
+  "59339eee66c46944": "Impossible de supprimer l’identifiant de test",
+  "1730ee30a5610210": "Autoriser le site",
+  "991f5b04987ce885": "Aucun identifiant de test. Quand un test demande une information de connexion, choisissez de la mémoriser pour les suites de régression.",
+  "b233e561175f5486": "Supprimer cet identifiant de test ?",
+  "f4e0635d2308ac55": "Les suites de régression qui le saisissent s’arrêtent à cette étape jusqu’à ce que vous l’enregistriez à nouveau.",
+  "e52c6c0fb30f04a6": "Connexion"
 }

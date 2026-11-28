@@ -5200,5 +5200,10 @@
   "ad208e3e32c85029": "Ocultar todas",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Chamadas de ferramentas no chat",
-  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem."
+  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
+  "35cfb62c543ce526": "Nome da credencial, como a conta a que pertence",
+  "1c4bbe47f06280d9": "Nome da credencial",
+  "6bfb63f53c7e9523": "Este nome já está salvo. Seu valor é salvo separadamente, a menos que você o atualize.",
+  "a5ef409de57a1da3": "Atualizar a salva. As suítes que a usam digitarão o novo valor.",
+  "556a84c989ea07e6": "Lembrar para as suítes de regressão deste projeto"
 }

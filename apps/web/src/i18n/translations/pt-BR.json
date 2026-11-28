@@ -12325,5 +12325,19 @@
   "27d76249d09eb69f": "Guia de revisão pronto",
   "faa3bb26abb39c93": "O guia de revisão falhou",
   "b7df38b7d8792d78": "Abrir guia",
-  "9e91e9a77b664e4e": "Não foi possível iniciar um guia de revisão"
+  "9e91e9a77b664e4e": "Não foi possível iniciar um guia de revisão",
+  "1c4bbe47f06280d9": "Nome da credencial",
+  "6e826d8ece54cd66": "Nome da credencial, como a conta a que pertence",
+  "1ddadff7b9c156da": "Este nome já está salvo. Seu valor é salvo separadamente, a menos que você o atualize.",
+  "a16052586a4f95f6": "Atualizar a salva. As suítes que a usam digitarão o novo valor.",
+  "bec89d247692ef1d": "Lembrar para as suítes de regressão deste projeto",
+  "b8b248939142aa27": "Não foi possível adicionar o site",
+  "121506519d4ed1cd": "Remover a credencial de teste {label}",
+  "6c06dedd7cdf7ae6": "Outro site para {label}",
+  "59339eee66c46944": "Não foi possível remover a credencial de teste",
+  "1730ee30a5610210": "Permitir site",
+  "991f5b04987ce885": "Nenhuma credencial de teste. Quando um teste pedir um dado de login, escolha lembrá-lo para as suítes de regressão.",
+  "b233e561175f5486": "Remover esta credencial de teste?",
+  "f4e0635d2308ac55": "As suítes de regressão que a digitam param nesse passo até você salvá-la novamente.",
+  "e52c6c0fb30f04a6": "Login"
 }

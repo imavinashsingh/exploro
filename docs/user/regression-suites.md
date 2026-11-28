@@ -89,13 +89,32 @@ and never passes a scenario. Accepting updates the step and replays the suite wi
 
 ## Good to know
 
-- Passwords are never saved in a suite. A replay uses the passwords you gave in the thread the
+- Passwords are never saved in a suite. A password you gave in chat is read from the thread the
   suite came from, so keep that thread.
-- A password entered on a sign-in card is used once and then discarded. Scenarios checked after it
-  is typed are left out of the suite, and a run with no other scenario cannot be saved. To replay a
-  sign-in, give a test account's password in chat instead.
+- A value entered on a sign-in card is used once unless you ask to remember it. See
+  [Sign in during a replay](#sign-in-during-a-replay).
 - A replay cannot start while an agent is working in that thread.
 - Deleting a suite keeps the runs it already made.
+
+## Sign in during a replay
+
+When a test asks for a sign-in value on a secure card, turn on **Remember for this project's
+regression suites** before saving it. Then finish the run and save the suite. Without it the value
+is used once, and the scenarios after it cannot go into a suite.
+
+- Name each credential for its account, such as "Admin password". Reusing a name never replaces
+  the saved value: it is kept separately with a number, unless you choose to update the saved one.
+- Replays type a remembered value only on the site where you first entered it. To replay on another
+  site, such as staging, add it under **Sign-in** in the project window. A password is typed only
+  into a password field.
+- Only suite replays use remembered values. A new test still asks you.
+- To remove one, delete it under **Sign-in** in the project window. Suites that need it stop at
+  that step until you remember it again. This list is on web and desktop.
+- Values stay in Exploro's data directory, not in the project. They are protected by file
+  permissions and are not encrypted. If you answer with a password manager reference, only the
+  reference is kept. Use test accounts: videos and the site itself can show what was typed.
+- Each machine needs its own credentials, including one that runs suites from the command line.
+- Sign-ins that need a one-time code, an approval or single sign-on cannot be replayed yet.
 
 ## Where results are saved
 

@@ -127,6 +127,7 @@ import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as QaRuns from "./qa/QaRuns.ts";
 import * as QaSuites from "./qa/QaSuites.ts";
+import * as QaCredentials from "./qa/QaCredentials.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
 import * as GuestShareService from "./guest/GuestShareService.ts";
 import {
@@ -1484,6 +1485,7 @@ export const layerWsRpc = (
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const qaRuns = yield* QaRuns.QaRuns;
       const qaSuites = yield* QaSuites.QaSuites;
+      const qaCredentials = yield* QaCredentials.QaCredentials;
       const secretRequests = yield* SecretRequests.SecretRequests;
       const guestShares = yield* GuestShareService.GuestShareService;
       const pullRequests = yield* PullRequestService.PullRequestService;
@@ -1909,6 +1911,7 @@ export const layerWsRpc = (
           secretProviderSettings: true,
           secretReferences: true,
           secretRequestReferences: true,
+          secretRequestRemember: true,
           ...Option.match(scratchWorkspaceRoot, {
             onNone: () => ({}),
             onSome: (root) => ({ scratchWorkspaceRoot: root }),
@@ -2346,6 +2349,12 @@ export const layerWsRpc = (
             Effect.andThen(qaSuites.create(input)),
           ),
         [WS_METHODS.qaSuitesDelete]: (input) => qaSuites.delete(input.suiteId),
+        [WS_METHODS.qaCredentialsForget]: (input) =>
+          qaCredentials.forget(input.credentialId).pipe(Effect.as(input)),
+        [WS_METHODS.qaCredentialsAddSite]: (input) =>
+          qaCredentials
+            .addSite(input.credentialId, input.url)
+            .pipe(Effect.as({ credentialId: input.credentialId })),
         [WS_METHODS.qaSuitesRun]: (input) =>
           Effect.annotateCurrentSpan({ "qa_suite.ids": input.suiteIds.join(",") }).pipe(
             Effect.andThen(qaSuites.start(input)),
@@ -3635,6 +3644,7 @@ export const layer = Layer.unwrap(
     const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
     const qaRuns = yield* QaRuns.QaRuns;
     const qaSuites = yield* QaSuites.QaSuites;
+    const qaCredentials = yield* QaCredentials.QaCredentials;
     const sql = yield* SqlClient.SqlClient;
     return HttpRouter.add(
       "GET",
@@ -3736,6 +3746,7 @@ export const layer = Layer.unwrap(
               // One run store for every connection and for agents, so changes reach all clients.
               Layer.provide(Layer.succeed(QaRuns.QaRuns, qaRuns)),
               Layer.provide(Layer.succeed(QaSuites.QaSuites, qaSuites)),
+              Layer.provide(Layer.succeed(QaCredentials.QaCredentials, qaCredentials)),
               Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, peerLinkRequests)),
               Layer.provide(
                 SourceControlDiscovery.layer.pipe(

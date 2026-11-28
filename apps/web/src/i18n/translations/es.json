@@ -12321,5 +12321,19 @@
   "27d76249d09eb69f": "Guía de revisión lista",
   "faa3bb26abb39c93": "Falló la guía de revisión",
   "b7df38b7d8792d78": "Abrir guía",
-  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión"
+  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión",
+  "1c4bbe47f06280d9": "Nombre de la credencial",
+  "6e826d8ece54cd66": "Nombre de la credencial, por ejemplo la cuenta a la que pertenece",
+  "1ddadff7b9c156da": "Este nombre ya está guardado. Tu valor se guarda por separado a menos que lo actualices.",
+  "a16052586a4f95f6": "Actualizar la guardada. Las suites que la usan escribirán el nuevo valor.",
+  "bec89d247692ef1d": "Recordar para las suites de regresión de este proyecto",
+  "b8b248939142aa27": "No se pudo añadir el sitio",
+  "121506519d4ed1cd": "Eliminar la credencial de prueba {label}",
+  "6c06dedd7cdf7ae6": "Otro sitio para {label}",
+  "59339eee66c46944": "No se pudo eliminar la credencial de prueba",
+  "1730ee30a5610210": "Permitir sitio",
+  "991f5b04987ce885": "No hay credenciales de prueba. Cuando una prueba pida un dato de inicio de sesión, elige recordarlo para las suites de regresión.",
+  "b233e561175f5486": "¿Eliminar esta credencial de prueba?",
+  "f4e0635d2308ac55": "Las suites de regresión que la escriben se detienen en ese paso hasta que la guardes de nuevo.",
+  "e52c6c0fb30f04a6": "Inicio de sesión"
 }

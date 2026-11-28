@@ -30,6 +30,10 @@ still describes the T3 codebase and applies here; this file only adds what is di
   edit project files, so stored results are not tamper-proof. The server therefore takes file
   locations from the folder it read, never from paths written in a file, refuses links that leave
   the project, and only fills a suite's passwords from a thread of that project.
+- **Remembered credentials are limited by the server.** They live outside every project, only
+  suite replays use them, and the `typeCredential` browser operation checks the field's frame
+  against the allowed sites and sends passwords only to password fields. Suite files and agents
+  cannot add a site. This does not stop an agent that has an unrestricted shell on the machine.
 - **Projects don't use Git.** New projects are plain folders, so reverting a turn rewinds the chat,
   not files. Older projects keep their `.git`; there `qa-runs/` is ignored so videos stay out of
   checkpoints.

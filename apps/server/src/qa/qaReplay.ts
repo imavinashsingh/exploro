@@ -2,6 +2,7 @@ import type {
   PreviewAutomationAssertion,
   PreviewAutomationDurableTarget,
   QaCheck,
+  QaCredentialId,
   QaReplayStep,
   QaRun,
   QaSuiteScenario,
@@ -119,6 +120,22 @@ export function fillSecrets(
   });
   return missing === null ? { text: filled } : { missing };
 }
+
+/** The text a step types for a credential remembered for the project's suites. */
+export const credentialPlaceholder = (credentialId: QaCredentialId) => `{{cred:${credentialId}}}`;
+
+const CREDENTIAL_PLACEHOLDER = /^\{\{cred:(qa-cred-[0-9a-f]{24})\}\}$/;
+
+/** The credential a step types; a placeholder mixed with other text names none. */
+export const credentialIdOf = (text: string) =>
+  (CREDENTIAL_PLACEHOLDER.exec(text)?.[1] ?? null) as QaCredentialId | null;
+
+/** Removes typed credential values from anything a replay writes down or sends to a model. */
+export const redactValues = (text: string, values: ReadonlyArray<string>) =>
+  values.reduce(
+    (result, value) => (value.length < 3 ? result : result.replaceAll(value, "[hidden]")),
+    text,
+  );
 
 /** The live-page assertion that re-checks a saved check. */
 export function assertionFor(check: QaCheck): PreviewAutomationAssertion {

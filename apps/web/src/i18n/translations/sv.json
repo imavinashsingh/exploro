@@ -12333,5 +12333,19 @@
   "27d76249d09eb69f": "Granskningsguiden är klar",
   "faa3bb26abb39c93": "Granskningsguiden misslyckades",
   "b7df38b7d8792d78": "Öppna guiden",
-  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide"
+  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide",
+  "1c4bbe47f06280d9": "Uppgiftens namn",
+  "6e826d8ece54cd66": "Uppgiftens namn, till exempel kontot den hör till",
+  "1ddadff7b9c156da": "Namnet är redan sparat. Ditt värde sparas separat om du inte uppdaterar det.",
+  "a16052586a4f95f6": "Uppdatera den sparade. Sviter som använder den skriver in det nya värdet.",
+  "bec89d247692ef1d": "Kom ihåg för projektets regressionssviter",
+  "b8b248939142aa27": "Det gick inte att lägga till webbplatsen",
+  "121506519d4ed1cd": "Ta bort testuppgiften {label}",
+  "6c06dedd7cdf7ae6": "En till webbplats för {label}",
+  "59339eee66c46944": "Det gick inte att ta bort testuppgiften",
+  "1730ee30a5610210": "Tillåt webbplats",
+  "991f5b04987ce885": "Inga testuppgifter. När ett test ber om en inloggningsuppgift kan du välja att komma ihåg den för regressionssviter.",
+  "b233e561175f5486": "Ta bort den här testuppgiften?",
+  "f4e0635d2308ac55": "Regressionssviter som skriver in den stannar vid det steget tills du sparar den igen.",
+  "e52c6c0fb30f04a6": "Inloggning"
 }

@@ -5200,5 +5200,10 @@
   "ad208e3e32c85029": "Tout masquer",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
+  "35cfb62c543ce526": "Nom de l’identifiant, par exemple le compte concerné",
+  "1c4bbe47f06280d9": "Nom de l’identifiant",
+  "6bfb63f53c7e9523": "Ce nom est déjà enregistré. Votre valeur est enregistrée à part, sauf si vous le mettez à jour.",
+  "a5ef409de57a1da3": "Mettre à jour celui enregistré. Les suites qui l’utilisent saisiront la nouvelle valeur.",
+  "556a84c989ea07e6": "Mémoriser pour les suites de régression de ce projet"
 }
