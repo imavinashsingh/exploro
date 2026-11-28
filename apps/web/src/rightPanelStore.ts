@@ -26,6 +26,7 @@ const RIGHT_PANEL_KINDS = [
   "issue",
   "side-chat",
   "project",
+  "evidence",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
@@ -83,6 +84,7 @@ export type RightPanelSurface =
     }
   | { id: "pull-requests"; kind: "pull-requests" }
   | { id: "project"; kind: "project" }
+  | { id: "evidence"; kind: "evidence" }
   /**
    * An issue opened in the issues list's shared panel, or beside a thread. Like `pull-request`,
    * the reference lives in the id so several issues can stay open as peer tabs.
@@ -260,6 +262,8 @@ const singletonSurface = (
       return { id: "pull-requests", kind };
     case "project":
       return { id: "project", kind };
+    case "evidence":
+      return { id: "evidence", kind };
     case "device":
       return { id: "device", kind };
   }

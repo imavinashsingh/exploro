@@ -51,6 +51,10 @@ export class QaRecorder extends Context.Service<
     ) => Effect.Effect<void>;
     /** Logs a step the agent took, with the user's passwords written as placeholders. */
     readonly stepPerformed: (threadId: ThreadId, step: QaReplayStep) => Effect.Effect<void>;
+    /** Closes a run that has results and starts the next one, for a retest. */
+    readonly startRun: (
+      scope: McpInvocationContext.McpThreadInvocationScope,
+    ) => Effect.Effect<{ readonly run: QaRun; readonly started: boolean }, QaRunError>;
     /** Finishes the thread's open run of this kind (default exploratory). */
     readonly finish: (
       threadId: ThreadId,
@@ -170,6 +174,22 @@ const make = Effect.gen(function* () {
     return yield* qaRuns.finishRun(threadId, { projectId: yield* projectOf(threadId), kind });
   });
 
+  const startRun = Effect.fn("QaRecorder.startRun")(function* (
+    scope: McpInvocationContext.McpThreadInvocationScope,
+  ) {
+    const threadId = scope.thread.threadId;
+    if (yield* qaRuns.hasResults(threadId)) yield* finish(threadId);
+    const result = yield* qaRuns.startRun(threadId);
+    // A tab that is already open will not be opened again, so its video starts here.
+    yield* broker.invoke<PreviewAutomationStatus>({ scope, operation: "status", input: {} }).pipe(
+      Effect.flatMap((status) =>
+        status.tabId === null ? Effect.void : startVideo(scope, status.tabId),
+      ),
+      Effect.ignore,
+    );
+    return result;
+  });
+
   const turns = yield* activity.changes;
   yield* PubSub.take(turns).pipe(
     Effect.flatMap((change) =>
@@ -183,7 +203,7 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
-  return QaRecorder.of({ browserOpened, startVideo, stepPerformed, finish });
+  return QaRecorder.of({ browserOpened, startVideo, stepPerformed, startRun, finish });
 });
 
 export const layer = Layer.effect(QaRecorder, make);

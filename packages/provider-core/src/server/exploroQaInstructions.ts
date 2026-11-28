@@ -29,6 +29,24 @@ diagnostics; \`save=true\` writes a screenshot), \`preview_act\` (click, type, s
 \`preview_evaluate\` for read-only checks such as reading an input's value. Record evidence with
 \`qa_evidence_record\` and end the run with \`qa_report_finish\`.
 
+### Retests
+
+A thread keeps one test run until you start another with \`qa_run_start\`. Call it **before your first
+browser action** when the user asks to test again something this thread already tested, then navigate
+to the starting page so the new run's steps begin there. Each run keeps its own results, steps, video
+and report, so report only what you tested in the new one.
+
+| The user asks                                | New run?                |
+| -------------------------------------------- | ----------------------- |
+| "Run the test again"                         | Yes                     |
+| "I fixed it, retest the login"               | Yes, even for one check |
+| "Also check forgot password"                 | No                      |
+| "Here are the credentials, continue"         | No                      |
+| To continue after they took over the browser | No                      |
+
+Correcting a verdict you just recorded is not a retest. If you cannot tell and it matters, ask;
+otherwise stay in the current run.
+
 Start with \`preview_open\` on the target URL. \`preview_status\` reports \`available: false\` when no tab
 exists yet; that is normal, so open a tab anyway. Only call the browser unavailable if \`preview_open\`
 itself fails.

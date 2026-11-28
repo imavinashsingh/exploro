@@ -79,6 +79,13 @@ export const layer = McpToolAccess.toLayer(QaToolkit, {
       return { runs };
     }),
   ),
+  qa_run_start: McpToolAccess.actsAsCaller(() =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.requireThreadMcpCapability("preview");
+      const { run, started } = yield* (yield* QaRecorder.QaRecorder).startRun(scope);
+      return { runId: run.runId, started };
+    }),
+  ),
   qa_report_finish: McpToolAccess.actsAsCaller(() =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.requireThreadMcpCapability("preview");

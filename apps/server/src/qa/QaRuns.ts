@@ -74,6 +74,15 @@ export class QaRuns extends Context.Service<
       input: { readonly site: string | null },
     ) => Effect.Effect<QaRun, QaRunError>;
     readonly openRun: (threadId: ThreadId) => Effect.Effect<QaRun | null, QaRunError>;
+    /** Whether the latest exploratory run has a verdict or a browser step yet. */
+    readonly hasResults: (threadId: ThreadId) => Effect.Effect<boolean, QaRunError>;
+    /**
+     * Starts the run a retest records into, leaving earlier runs as they are. An empty latest run
+     * is reused (`started` false). Finish a run that has results first.
+     */
+    readonly startRun: (
+      threadId: ThreadId,
+    ) => Effect.Effect<{ readonly run: QaRun; readonly started: boolean }, QaRunError>;
     readonly recordEvidence: (
       threadId: ThreadId,
       input: QaEvidenceRecordInput,
@@ -551,8 +560,9 @@ const make = Effect.gen(function* () {
       pageUrl: page.url,
       pageTitle: page.title,
       recordedAt,
+      // A saved video cannot show a verdict recorded after it.
       videoOffsetMs:
-        run.recordingStartedAt === null
+        run.recordingStartedAt === null || run.video !== null
           ? null
           : Math.max(0, Date.parse(recordedAt) - Date.parse(run.recordingStartedAt)),
       screenshotPath,
@@ -565,6 +575,32 @@ const make = Effect.gen(function* () {
     };
     yield* save({ ...run, scenarios: [...run.scenarios, scenario] });
     return scenario;
+  });
+
+  const latestExploratory = Effect.fnUntraced(function* (threadId: ThreadId) {
+    return (yield* load(threadId)).find((run) => run.kind === "exploratory") ?? null;
+  });
+
+  const hasResultsUnlocked = Effect.fnUntraced(function* (run: QaRun | null) {
+    return run !== null && (run.scenarios.length > 0 || (yield* stepCountOf(run)) > 0);
+  });
+
+  const startRunUnlocked = Effect.fnUntraced(function* (threadId: ThreadId) {
+    if (findOpen(yield* load(threadId))?.kind === "regression")
+      return yield* new QaRunError({ message: REPLAY_RUNNING });
+    const latest = yield* latestExploratory(threadId);
+    if (latest !== null && !(yield* hasResultsUnlocked(latest)))
+      return { run: yield* ensureRunUnlocked(threadId, null), started: false };
+    if (latest !== null && latest.finishedAt === null)
+      return yield* new QaRunError({ message: "Finish the open test run first." });
+    return {
+      run: yield* createRunUnlocked(threadId, null, {
+        kind: "exploratory",
+        suiteId: null,
+        dataRow: null,
+      }),
+      started: true,
+    };
   });
 
   const attachVideoUnlocked = Effect.fnUntraced(
@@ -682,6 +718,14 @@ const make = Effect.gen(function* () {
     }),
     openRun: Effect.fn("QaRuns.openRun")(function* (threadId) {
       return findOpen(yield* lock.withPermit(load(threadId))) ?? null;
+    }),
+    hasResults: Effect.fn("QaRuns.hasResults")(function* (threadId) {
+      return yield* lock.withPermit(
+        Effect.flatMap(latestExploratory(threadId), hasResultsUnlocked),
+      );
+    }),
+    startRun: Effect.fn("QaRuns.startRun")(function* (threadId) {
+      return yield* lock.withPermit(startRunUnlocked(threadId));
     }),
     recordEvidence: Effect.fn("QaRuns.recordEvidence")(function* (
       threadId,

@@ -156,6 +156,11 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     useRightPanelStore.getState().open(activeThreadRef, "project");
   };
   const addProjectSurfaceStable = useStableCallback(addProjectSurface);
+  const addEvidenceSurface = () => {
+    if (!activeThreadRef || !isServerThread) return;
+    useRightPanelStore.getState().open(activeThreadRef, "evidence");
+  };
+  const addEvidenceSurfaceStable = useStableCallback(addEvidenceSurface);
   const addDeviceSurface = () => {
     if (!activeThreadRef) return;
     if (!deviceState.onboardingCompleted || deviceState.hostStatus === "disabled") {
@@ -338,6 +343,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     addFilesSurfaceStable,
     addPullRequestSurfaceStable,
     addProjectSurfaceStable,
+    addEvidenceSurfaceStable,
     addPullRequestsSurfaceStable,
     closePreviewPanelStable,
     copyRightPanelFilePathStable,

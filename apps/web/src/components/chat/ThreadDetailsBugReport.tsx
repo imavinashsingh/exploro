@@ -23,7 +23,6 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Textarea } from "../ui/textarea";
-import { ThreadDetailsControl } from "./ThreadDetailsControl";
 
 type Preview =
   | { readonly status: "loading" }
@@ -105,12 +104,10 @@ export function ThreadDetailsBugReport(props: {
   const ready = preview?.status === "ready" ? preview : null;
   return (
     <>
-      <div className="flex">
-        <ThreadDetailsControl size="xs" variant="ghost" part="meta" onClick={() => void load()}>
-          <CopyIcon aria-hidden />
-          <T>Copy bug report</T>
-        </ThreadDetailsControl>
-      </div>
+      <Button type="button" size="sm" onClick={() => void load()}>
+        <CopyIcon aria-hidden />
+        <T>Copy bug report</T>
+      </Button>
       <Dialog open={preview !== null} onOpenChange={(open) => (open ? undefined : close())}>
         <DialogPopup className="max-w-2xl">
           <DialogHeader>

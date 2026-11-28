@@ -1,4 +1,46 @@
 {
+  "0b6cb2faec3bc307": "Inga steg sparades.",
+  "7df815f1805892cd": "Källan har inte registrerats",
+  "b66fdc8765e41854": "Regressionsskript. Det kan innehålla steg som inte kördes.",
+  "ea59fc81475fbad1": "Webbläsaråtgärder (endast namn)",
+  "0f42b9afa2dcfb76": "Rapporterat av agenten",
+  "43c3aa5271191702": "Sedda sedan föregående utslag. De är inte säkert orsaken.",
+  "4f730f6e0f077117": "Steg",
+  "03493f6542b99128": [
+    "Fel ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "11411221df5d33b9": "Fångat av Exploro",
+  "c1b1029c8abd26cf": "Agentens rapport",
+  "bb72ddb966a5d1f7": "Resultat av uppspelningen",
+  "7eb80946b0a44183": "Bevisdetaljer",
+  "002495e960d12559": "Har fel",
+  "6a217935a928c209": [
+    "Försök ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "c24d0245a667a4f6": "Regressionsuppspelning",
+  "734e6a5308975f61": "Inga testresultat ännu. De visas här när agenten registrerar dem.",
+  "f8129062800676b2": "Läser in testresultat…",
+  "2f18393b73e04a21": "Öppna bevis",
+  "b5cfde5c7ded4676": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " underkända"
+  ],
+  "2eb1cb43672254ea": "Bevis",
+  "6e455f1ccebb33e4": "Öppna testbevis",
   "ffd3cdd328e21c9d": "Kopiera",
   "09eee2a09293de81": "Visa skärmbild",
   "d2f11845906400a8": "Dölj skärmbild",
@@ -4116,7 +4158,6 @@
   "9e521d450ba8e9ca": "Severity",
   "a108365b7909db29": "Expected",
   "196443263d75117a": "Actual",
-  "8c5799964db00630": "Page",
   "6c8b2393181e094a": "Could not open the evidence folder",
   "be86468fe2d2b7ee": "Could not delete the run",
   "23639293ceace3f1": "Test run",
@@ -4124,7 +4165,6 @@
   "c76d549e463aa0f4": "Running",
   "c8722a1e4c9f20bd": "Fler åtgärder för den här körningen",
   "16a155b50599c0d1": "No verdicts yet",
-  "f1dd82e649296344": "Steps to reproduce",
   "1565f704197436cd": "No screenshot",
   "da0e54bd0299c269": [
     "Video at ",

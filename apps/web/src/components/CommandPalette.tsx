@@ -84,6 +84,7 @@ import {
   TextSearchIcon,
   UserPlusIcon,
   FolderKanbanIcon,
+  ClipboardCheckIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -1543,6 +1544,20 @@ function OpenCommandPaletteDialog(props: {
       icon: <FolderKanbanIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "project");
+      },
+    });
+  }
+
+  if (activeThread !== null) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:open-evidence",
+      searchTerms: ["evidence", "test run", "bug report", "screenshot", "verdict", "qa"],
+      title: gt("Open test evidence"),
+      icon: <ClipboardCheckIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        useRightPanelStore.getState().open(threadRef, "evidence");
       },
     });
   }

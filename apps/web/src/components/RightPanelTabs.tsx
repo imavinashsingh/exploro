@@ -1,5 +1,5 @@
 import { EXPLORO_HIDDEN_PANEL_SHORTCUTS } from "../exploroFeatures";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -48,6 +48,7 @@ import {
   FileDiff,
   Files,
   FolderKanban,
+  ClipboardCheck,
   Globe2,
   MessagesSquare,
   Plus,
@@ -102,6 +103,9 @@ import {
   useSharedPullRequestSummary,
 } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
+import { serverEnvironment } from "~/state/server";
+import { Badge } from "~/components/ui/badge";
+import { failureCount } from "~/components/evidence/evidencePanel.logic";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 
 import { PreviewPanelShell, type PreviewPanelMode } from "./preview/PreviewPanelShell";
@@ -155,6 +159,8 @@ export interface RightPanelTabsProps {
   onAddSideChat?: (() => void) | undefined;
   /** Absent where there is no server thread to scope a project to. */
   onAddProject?: (() => void) | undefined;
+  /** Absent where there is no server thread with test runs. */
+  onAddEvidence?: (() => void) | undefined;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
@@ -163,6 +169,8 @@ export interface RightPanelTabsProps {
   pullRequestsAvailable: boolean;
   deviceAvailable: boolean;
   sideChatAvailable?: boolean;
+  /** The thread whose failures the Evidence tab counts. */
+  evidenceThreadId?: ThreadId | undefined;
   /** Overrides the default reason while side chats are available but cannot start. */
   sideChatDisabledReason?: string | null;
   pullRequestStatusSeeds?: Readonly<Record<string, PullRequestTabStatusSeed>>;
@@ -341,6 +349,8 @@ function RightPanelEmptyState(props: {
   onAddSideChat?: (() => void) | undefined;
   /** Absent where there is no server thread to scope a project to. */
   onAddProject?: (() => void) | undefined;
+  /** Absent where there is no server thread with test runs. */
+  onAddEvidence?: (() => void) | undefined;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
@@ -364,6 +374,18 @@ function RightPanelEmptyState(props: {
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.browser),
       onClick: props.onAddBrowser,
     },
+    ...(props.onAddEvidence
+      ? [
+          {
+            label: msg("Evidence", { $context: "noun, the proof gathered by a test run" }),
+            icon: ClipboardCheck,
+            shortcut: "E",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddEvidence,
+          },
+        ]
+      : []),
     {
       label: msg("Terminal"),
       icon: TerminalSquare,
@@ -627,6 +649,8 @@ function surfaceTitle(
       return resolve(msg("Pull requests"));
     case "project":
       return resolve(msg("Project"));
+    case "evidence":
+      return resolve(msg("Evidence", { $context: "noun, the proof gathered by a test run" }));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -724,6 +748,8 @@ function SurfaceIcon({
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
     case "project":
       return <FolderKanban className="size-3 shrink-0" />;
+    case "evidence":
+      return <ClipboardCheck className="size-3 shrink-0" />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "side-chat":
@@ -946,6 +972,26 @@ function preventTabMiddleButtonDefault(event: ReactMouseEvent) {
 }
 
 // Stable handlers and per-tab values let the compiler reuse tabs across parent renders.
+/** How many scenarios failed in the latest run, so a failure shows while another tab is open. */
+function EvidenceTabCount(props: { environmentId: EnvironmentId; threadId: ThreadId }) {
+  const runs = useEnvironmentQuery(
+    serverEnvironment.qaRunsLive({
+      environmentId: props.environmentId,
+      input: { threadId: props.threadId },
+    }),
+  );
+  const failures = failureCount(runs.data?.runs[0]);
+  return failures === 0 ? null : (
+    <span className="ms-1 shrink-0">
+      <Badge size="sm" variant="error">
+        <T>
+          <Var>{failures}</Var> FAIL
+        </T>
+      </Badge>
+    </span>
+  );
+}
+
 function RightPanelTab(
   props: RightPanelTabHandlers & {
     surface: RightPanelSurface;
@@ -963,6 +1009,7 @@ function RightPanelTab(
     renaming: boolean;
     canRename: boolean;
     ownsDesktopTitleBar: boolean;
+    evidenceThreadId: ThreadId | undefined;
   },
 ) {
   const gt = useGT();
@@ -1078,6 +1125,12 @@ function RightPanelTab(
                 onClick={() => onActivate(surface)}
               >
                 <span className="truncate">{title}</span>
+                {surface.kind === "evidence" && props.environmentId && props.evidenceThreadId ? (
+                  <EvidenceTabCount
+                    environmentId={props.environmentId}
+                    threadId={props.evidenceThreadId}
+                  />
+                ) : null}
               </button>
             }
           />
@@ -1199,6 +1252,18 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       disabledReason: messages(SURFACE_DISABLED_REASONS.browser),
       onClick: props.onAddBrowser,
     },
+    ...(props.onAddEvidence
+      ? [
+          {
+            label: msg("Evidence", { $context: "noun, the proof gathered by a test run" }),
+            icon: ClipboardCheck,
+            shortcut: "E",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddEvidence,
+          },
+        ]
+      : []),
     {
       label: msg("Terminal"),
       icon: TerminalSquare,
@@ -1519,6 +1584,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                     renaming={renamingDevice === surface.id}
                     canRename={props.onRenameDevice !== undefined}
                     ownsDesktopTitleBar={ownsDesktopTitleBar}
+                    evidenceThreadId={props.evidenceThreadId}
                     onActivate={onActivateTab}
                     onClose={onCloseTab}
                     onAuxClick={onTabAuxClick}
@@ -1678,6 +1744,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
             onAddDevice={props.onAddDevice}
             onAddSideChat={props.onAddSideChat}
             onAddProject={props.onAddProject}
+            onAddEvidence={props.onAddEvidence}
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}
             diffAvailable={props.diffAvailable}
