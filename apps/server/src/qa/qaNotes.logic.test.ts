@@ -96,6 +96,15 @@ describe("app notes", () => {
     expect(result.refused).toEqual([]);
   });
 
+  it("keeps a note that uses a short result name as a feature's name", () => {
+    const result = applyLearned(
+      empty,
+      [{ op: "add", section: "routes", text: "Login is behind the account menu" }],
+      context({ scenarios: ["Login"] }),
+    );
+    expect(result.refused).toEqual([]);
+  });
+
   it("keeps what the user said even when it speaks of expected behaviour", () => {
     const result = applyLearned(
       empty,

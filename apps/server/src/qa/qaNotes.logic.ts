@@ -123,9 +123,16 @@ const SIGN_IN_STEPS = /\b(?:sign|log)[ -]?in (?:with|using|as)\b|\b(?:otp|verifi
 const TEST_OUTCOME =
   /\b(?:accepted|rejected|should(?:n't)?|bugs?|broken|fail(?:s|ed|ure)?|pass(?:es|ed)?|instead of|incorrect(?:ly)?|works fine|does not (?:visibly |actually )?(?:appear|persist|filter|work|save|show)|(?:is|are) saved)\b|\bshows? (?:['"‘“]|no\b)/i;
 
+// A short result name such as "Login" is also how a note names a feature.
+const REPEATABLE_NAME_WORDS = 4;
+
 const reportsAnOutcome = (text: string, scenarios: ReadonlyArray<string>) =>
   TEST_OUTCOME.test(text) ||
-  scenarios.some((scenario) => text.toLowerCase().includes(scenario.toLowerCase()));
+  scenarios.some(
+    (scenario) =>
+      scenario.trim().split(/\s+/).length >= REPEATABLE_NAME_WORDS &&
+      text.toLowerCase().includes(scenario.trim().toLowerCase()),
+  );
 
 export interface ApplyContext {
   /** The names of the run's results, which a note must not repeat. */
