@@ -348,6 +348,70 @@ it.layer(NodeServices.layer)("QaRuns", (it) => {
     ),
   );
 
+  it.effect("bundles each current failure at finish, and explains a corrected one", () =>
+    withQaRuns(
+      Effect.gen(function* () {
+        const qaRuns = yield* QaRuns.QaRuns;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const fails = (scenario: string) =>
+          qaRuns.recordEvidence(
+            threadId,
+            { scenario, verdict: "FAIL", note: "Broke {here}", expected: "Works" },
+            page(),
+          );
+        yield* qaRuns.appendAction(threadId, {
+          timestamp: "1970-01-01T00:00:00.000Z",
+          description: "Open https://shop.test/login?token=tok123",
+          error: null,
+          png: null,
+        });
+        const first = yield* fails("Login");
+        yield* fails("Logout");
+        const finished = (yield* qaRuns.finishRun(threadId, { projectId: null }))!;
+        const [login, logout] = finished.scenarios;
+        const github = yield* fs.readFileString(login!.issue!.githubPath);
+        assert.include(github, "## Login");
+        assert.include(github, "1. Open https://shop.test/login?token=REDACTED");
+        assert.include(github, "- `screenshot.png`");
+        assert.include(yield* fs.readFileString(login!.issue!.jiraPath), "Broke \\{here\\}");
+        const zip = Buffer.from(yield* fs.readFile(login!.issue!.zipPath)).toString("latin1");
+        for (const name of ["github.md", "jira.txt", "steps.md", "screenshot.png", "errors.json"])
+          assert.include(zip, name);
+        assert.notInclude(zip, "tok123");
+        const issueDir = path.dirname(login!.issue!.githubPath);
+        // A file Exploro did not create stays.
+        yield* fs.writeFileString(path.join(issueDir, "mine.txt"), "keep");
+
+        yield* qaRuns.ensureRun(threadId, { site: null });
+        const corrected = yield* qaRuns.recordEvidence(
+          threadId,
+          { scenario: "Login works", verdict: "PASS", note: "ok", supersedes: first.index },
+          page(),
+        );
+        const again = (yield* qaRuns.finishRun(threadId, { projectId: null }))!;
+        assert.strictEqual(again.scenarios[0]!.supersededBy, corrected.index);
+        assert.include(
+          yield* fs.readFileString(again.scenarios[0]!.issue!.githubPath),
+          "Corrected by result 3",
+        );
+        assert.isFalse(yield* fs.exists(path.join(issueDir, "screenshot.png")));
+        assert.isTrue(yield* fs.exists(path.join(issueDir, "mine.txt")));
+        assert.deepStrictEqual(again.scenarios[1]!.issue, logout!.issue);
+        assert.include(yield* fs.readFileString(again.reportMarkdownPath!), "PASS 1 · FAIL 1");
+
+        const twice = yield* qaRuns
+          .recordEvidence(
+            threadId,
+            { scenario: "x", verdict: "PASS", note: "y", supersedes: first.index },
+            page(),
+          )
+          .pipe(Effect.flip);
+        assert.include(twice.message, "already corrected");
+      }),
+    ),
+  );
+
   it.effect("cleans a value typed through the secure card from what it saves", () =>
     withQaRuns(
       Effect.gen(function* () {

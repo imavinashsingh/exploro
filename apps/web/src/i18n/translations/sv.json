@@ -35,6 +35,22 @@
     }
   ],
   "11411221df5d33b9": "Fångat av Exploro",
+  "1031b5965478bf42": "Rättat",
+  "fa487c610a5fb62a": "Markering för Jira Server / Data Center",
+  "303d1854702c4091": "Kopiera GitHub-text",
+  "9d6d7ba0cea00fcd": "Kopiera Jira-text",
+  "08a265a7da2de3b4": "Ladda ned paketet",
+  "32fee767909710b2": "Jira-texten använder markering för Jira Server / Data Center. Skärmbilder kan visa privata uppgifter, så kontrollera innan du delar.",
+  "61722326d155cf58": "Det gick inte att läsa in ärendefilerna. Försök igen.",
+  "6aa26f751ca51842": [
+    "Rättat av resultat ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Det här räknas inte."
+  ],
   "16b5f534d0d482ad": "Det gick inte att skapa ZIP-filen. Försök igen.",
   "d6ab4a7f791b0918": "Ladda ned ZIP",
   "78d8d82685b5755d": [

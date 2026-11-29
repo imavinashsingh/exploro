@@ -35,6 +35,22 @@
     }
   ],
   "11411221df5d33b9": "Captured by Exploro",
+  "1031b5965478bf42": "Corrected",
+  "fa487c610a5fb62a": "Jira Server / Data Center markup",
+  "303d1854702c4091": "Copy GitHub text",
+  "9d6d7ba0cea00fcd": "Copy Jira text",
+  "08a265a7da2de3b4": "Download bundle",
+  "32fee767909710b2": "Jira text uses Jira Server / Data Center markup. Screenshots can show private data, so check before sharing.",
+  "61722326d155cf58": "Could not load the issue files. Try again.",
+  "6aa26f751ca51842": [
+    "Corrected by result ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". This one does not count."
+  ],
   "16b5f534d0d482ad": "Could not create the ZIP. Try again.",
   "d6ab4a7f791b0918": "Download ZIP",
   "78d8d82685b5755d": [

@@ -48,8 +48,8 @@ and report, so report only what you tested in the new one.
 | "Here are the credentials, continue"         | No                      |
 | To continue after they took over the browser | No                      |
 
-Correcting a verdict you just recorded is not a retest. If you cannot tell and it matters, ask;
-otherwise stay in the current run.
+Correcting a verdict you just recorded is not a retest: record it again with `supersedes` set to the
+wrong result's `index`. If you cannot tell and it matters, ask; otherwise stay in the current run.
 
 Start with `preview_open` on the target URL. `preview_status` reports `available: false` when no tab
 exists yet; that is normal, so open a tab anyway. Only call the browser unavailable if `preview_open`

@@ -34,6 +34,20 @@ there.
 
 A new attempt shows only what was tested in it. Earlier results are not copied forward.
 
+## Ready-to-share failure bundles
+
+When a run finishes, Exploro writes a bundle for each failed result in the run's `issues` folder: text
+for GitHub (`github.md`) and for Jira (`jira.txt`), every recorded browser step, the screenshots and
+the error lists, also as a ZIP. On a failed result in the Evidence tab, copy either text or download
+the ZIP. `jira.txt` uses Jira Server / Data Center markup. Pasting the GitHub text into Jira Cloud may
+not keep its formatting. Attach the files to your issue yourself. Bundles leave out video.
+
+Screenshots hide only password fields, so check a bundle for private data before sharing. Bundles can
+be edited like any file, so they are not tamper-proof.
+
+If the agent corrects a result, the old one stays in history and no longer counts. Its bundle becomes a
+note naming the correction. Retesting in a new attempt changes nothing in earlier ones.
+
 ## Share a bug report
 
 Select a failed scenario and choose **Copy bug report**. You can edit the preview before copying;

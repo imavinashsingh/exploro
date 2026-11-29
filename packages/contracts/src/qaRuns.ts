@@ -39,6 +39,8 @@ export const QaEvidenceRecordInput = Schema.Struct({
   actual: Schema.optional(QaText(2000)),
   severity: Schema.optional(QaBugSeverity),
   steps: Schema.optional(Schema.Array(QaText(500)).check(Schema.isMaxLength(30))),
+  /** The result in this run that this one corrects, by its index. */
+  supersedes: Schema.optional(NonNegativeInt),
   /** What proves the verdict, checked against the live page before it is saved. */
   checks: Schema.optional(Schema.Array(PreviewAutomationAssertion).check(Schema.isMaxLength(10))),
 });
@@ -148,6 +150,14 @@ export const QaScenario = Schema.Struct({
   screenshotPath: Schema.NullOr(Schema.String),
   consolePath: Schema.NullOr(Schema.String),
   networkPath: Schema.NullOr(Schema.String),
+  /** The later result that corrected this one; it no longer counts. */
+  supersededBy: Schema.NullOr(NonNegativeInt).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  /** The files ready to share for a failure, or the note that it was corrected. */
+  issue: Schema.NullOr(
+    Schema.Struct({ githubPath: Schema.String, jiraPath: Schema.String, zipPath: Schema.String }),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   screenshotAt: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   /** How many browser actions the run had logged when this verdict was recorded. */
   actionCount: NonNegativeInt.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
@@ -167,6 +177,11 @@ export const QaScenario = Schema.Struct({
   visual: Schema.NullOr(QaVisualResult).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
 });
 export type QaScenario = typeof QaScenario.Type;
+
+/** The results that count: every one no later result corrected. */
+export const currentQaScenarios = <A extends Pick<QaScenario, "supersededBy">>(
+  scenarios: ReadonlyArray<A>,
+) => scenarios.filter((scenario) => (scenario.supersededBy ?? null) === null);
 
 export const QaRunVideo = Schema.Struct({
   path: Schema.String,

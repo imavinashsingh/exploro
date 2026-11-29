@@ -1,4 +1,10 @@
-import { QA_VERDICTS, type QaRun, type QaScenario, type QaVerdict } from "@t3tools/contracts";
+import {
+  currentQaScenarios,
+  QA_VERDICTS,
+  type QaRun,
+  type QaScenario,
+  type QaVerdict,
+} from "@t3tools/contracts";
 
 import type { QaActionEntry } from "./qaActionLog.ts";
 import { type QaResultErrors, requestLine, resultErrors } from "./qaErrorLog.ts";
@@ -10,7 +16,7 @@ function verdictCounts(run: Pick<QaRun, "scenarios">): Record<QaVerdict, number>
     QaVerdict,
     number
   >;
-  for (const scenario of run.scenarios) counts[scenario.verdict] += 1;
+  for (const scenario of currentQaScenarios(run.scenarios)) counts[scenario.verdict] += 1;
   return counts;
 }
 
@@ -73,6 +79,8 @@ const ERRORS_NOTE =
 function markdownScenario(scenario: QaScenario, saved: QaResultErrors | null): string {
   const errors = errorsOf(scenario, saved);
   const lines = [`### ${scenario.index + 1}. ${scenario.scenario}: ${scenario.verdict}`, ""];
+  if (scenario.supersededBy !== null)
+    lines.push(`> Corrected by result ${scenario.supersededBy + 1}; this one does not count.`, "");
   if (scenario.downgradeReason) lines.push(`> ${scenario.downgradeReason}`, "");
   lines.push(scenario.note, "");
   lines.push(`- **Recorded at:** ${scenario.recordedAt}`);
@@ -299,6 +307,11 @@ function htmlScenario(
       : "";
   return `<section class="scenario">
 <h3><span class="verdict" style="background:${VERDICT_COLORS[scenario.verdict]}">${scenario.verdict}</span> ${scenario.index + 1}. ${escapeHtml(scenario.scenario)}</h3>
+${
+  scenario.supersededBy === null
+    ? ""
+    : `<p class="note">Corrected by result ${scenario.supersededBy + 1}; this one does not count.</p>`
+}
 ${scenario.downgradeReason ? `<p class="note">${escapeHtml(scenario.downgradeReason)}</p>` : ""}
 <p>${escapeHtml(scenario.note)}</p>
 <dl>${facts.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join("")}</dl>

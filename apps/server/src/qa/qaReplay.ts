@@ -1,12 +1,13 @@
-import type {
-  PreviewAutomationAssertion,
-  PreviewAutomationDurableTarget,
-  QaCheck,
-  QaCredentialId,
-  QaReplayStep,
-  QaRun,
-  QaSuiteScenario,
-  QaSuiteSkippedScenario,
+import {
+  currentQaScenarios,
+  type PreviewAutomationAssertion,
+  type PreviewAutomationDurableTarget,
+  type QaCheck,
+  type QaCredentialId,
+  type QaReplayStep,
+  type QaRun,
+  type QaSuiteScenario,
+  type QaSuiteSkippedScenario,
 } from "@t3tools/contracts";
 
 type Target = PreviewAutomationDurableTarget;
@@ -229,7 +230,8 @@ export function buildSuite(
   const blocker = steps[firstUnreplayable];
   const scenarios: Array<QaSuiteScenario> = [];
   const skipped: Array<QaSuiteSkippedScenario> = [];
-  for (const scenario of run.scenarios) {
+  // A corrected result is neither replayed nor reported as left out.
+  for (const scenario of currentQaScenarios(run.scenarios)) {
     const skip = (reason: string) => skipped.push({ scenario: scenario.scenario, reason });
     if (scenario.verdict !== "PASS") skip(`It was ${scenario.verdict}, not PASS.`);
     else if (scenario.stepCount === null) skip("It was recorded before steps were logged.");

@@ -34,6 +34,8 @@ import * as Stream from "effect/Stream";
 import * as ServerConfig from "../config.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as PreviewDiagnostics from "../preview/PreviewDiagnostics.ts";
+import { allSteps, type QaIssue, renderGithubIssue, renderJiraIssue } from "./qaIssueText.ts";
+import { zipStore } from "./qaZip.ts";
 import {
   decodeActionEntry,
   encodeActionEntry,
@@ -195,7 +197,21 @@ const decodeRunJson = Schema.decodeUnknownOption(RunJson);
 const encodeRunJson = Schema.encodeEffect(RunJson);
 const encodeLogJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
+const ISSUES_DIR = "issues";
+/** Lists the files Exploro wrote in an issue folder, so it removes only those. */
+const ISSUE_MANIFEST = ".exploro-files.json";
+const decodeFileNames = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Array(Schema.String)),
+);
+const encodeFileNames = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
+
 const failure = (message: string) => (cause: unknown) => new QaRunError({ message, cause });
+
+const issuePaths = (path: Path.Path, runDir: string, index: number) => ({
+  githubPath: path.join(runDir, ISSUES_DIR, String(index + 1), "github.md"),
+  jiraPath: path.join(runDir, ISSUES_DIR, String(index + 1), "jira.txt"),
+  zipPath: path.join(runDir, ISSUES_DIR, `${index + 1}.zip`),
+});
 
 /**
  * A stored run as found in `dir`. Every file path is rebuilt from that folder, so a moved folder
@@ -223,6 +239,7 @@ function locateRun(path: Path.Path, run: QaRun, dir: string, projectId: ProjectI
       screenshotPath: optional(scenario.screenshotPath),
       consolePath: optional(scenario.consolePath),
       errorsPath: optional(scenario.errorsPath),
+      issue: scenario.issue === null ? null : issuePaths(path, dir, scenario.index),
       networkPath: optional(scenario.networkPath),
       visual:
         scenario.visual === null
@@ -758,8 +775,9 @@ const make = Effect.gen(function* () {
     }
     const updated = { ...run, takeovers };
     // A finished run's reports are already written.
-    if (updated.finishedAt !== null && !event.controlled) yield* writeReports(updated);
-    yield* save(updated);
+    yield* save(
+      updated.finishedAt !== null && !event.controlled ? yield* writeReports(updated) : updated,
+    );
   });
 
   const appendStepUnlocked = Effect.fnUntraced(
@@ -800,6 +818,17 @@ const make = Effect.gen(function* () {
       });
     }
     const index = run.scenarios.length;
+    if (input.supersedes !== undefined) {
+      const replaced = run.scenarios[input.supersedes];
+      if (replaced === undefined)
+        return yield* new QaRunError({
+          message: "`supersedes` names no result in this test run.",
+        });
+      if (replaced.supersededBy !== null)
+        return yield* new QaRunError({
+          message: `That result was already corrected by result index ${replaced.supersededBy}. Correct that one instead.`,
+        });
+    }
     const since = run.scenarios.at(-1)?.recordedAt ?? run.startedAt;
     const evidenceDir = path.join(run.dir, "evidence");
     const stem = scenarioFileStem(index, input.scenario);
@@ -877,6 +906,8 @@ const make = Effect.gen(function* () {
       index,
       scenario: input.scenario,
       verdict,
+      supersededBy: null,
+      issue: null,
       ...(downgradeReason === undefined
         ? {}
         : { requestedVerdict: input.verdict, downgradeReason }),
@@ -912,7 +943,10 @@ const make = Effect.gen(function* () {
       stepCount: replayStepCount ?? (yield* stepCountOf(run)),
       visual,
     };
-    yield* save({ ...run, scenarios: [...run.scenarios, scenario] });
+    const earlier = run.scenarios.map((candidate) =>
+      candidate.index === input.supersedes ? { ...candidate, supersededBy: index } : candidate,
+    );
+    yield* save({ ...run, scenarios: [...earlier, scenario] });
     return scenario;
   });
 
@@ -1002,8 +1036,124 @@ const make = Effect.gen(function* () {
       reportMarkdownPath,
       reportHtmlPath,
     };
-    yield* writeReports(finished);
-    return yield* save(finished);
+    return yield* save(yield* writeReports(finished));
+  });
+
+  /** Replaces what Exploro wrote in one issue folder, and the ZIP beside it. */
+  const writeIssueFiles = Effect.fnUntraced(function* (
+    run: QaRun,
+    index: number,
+    files: ReadonlyArray<{ readonly name: string; readonly bytes: Uint8Array }>,
+  ) {
+    const paths = issuePaths(path, run.dir, index);
+    const folder = path.dirname(paths.githubPath);
+    const manifest = path.join(folder, ISSUE_MANIFEST);
+    yield* guard(run, folder);
+    yield* guard(run, manifest);
+    yield* guard(run, paths.zipPath);
+    yield* fileSystem.makeDirectory(folder, { recursive: true });
+    const previous = decodeFileNames(
+      yield* fileSystem.readFileString(manifest).pipe(Effect.orElseSucceed(() => "")),
+    );
+    for (const name of previous._tag === "Some" ? previous.value : []) {
+      const target = path.join(folder, path.basename(name));
+      yield* guard(run, target);
+      yield* fileSystem.remove(target, { force: true });
+    }
+    yield* fileSystem.writeFileString(manifest, encodeFileNames(files.map((file) => file.name)));
+    for (const file of files) {
+      const target = path.join(folder, file.name);
+      yield* guard(run, target);
+      yield* fileSystem.writeFile(target, file.bytes);
+    }
+    yield* fileSystem.writeFile(paths.zipPath, zipStore(files));
+    return paths;
+  });
+
+  /**
+   * Writes a bundle for each failure that still counts. A bundle whose failure was corrected
+   * becomes a note naming the correction, so old links explain themselves.
+   */
+  const writeBundles = Effect.fnUntraced(function* (
+    run: QaRun,
+    actions: ReadonlyArray<QaActionEntry>,
+    errorsByResult: ReadonlyMap<number, QaResultErrors>,
+  ) {
+    const text = (value: string) => new TextEncoder().encode(value);
+    const scenarios: Array<QaScenario> = [];
+    for (const scenario of run.scenarios) {
+      const failing = scenario.verdict === "FAIL" && scenario.supersededBy === null;
+      if (!failing) {
+        if (scenario.issue === null) {
+          scenarios.push(scenario);
+          continue;
+        }
+        const replacement =
+          scenario.supersededBy === null ? null : run.scenarios[scenario.supersededBy];
+        const note = `Corrected by result ${(scenario.supersededBy ?? 0) + 1}${
+          replacement ? ` (${replacement.verdict}): ${replacement.scenario}` : ""
+        }.\nThis failure no longer stands. The run's report has both results.\n`;
+        const issue = yield* writeIssueFiles(run, scenario.index, [
+          { name: "github.md", bytes: text(note) },
+          { name: "jira.txt", bytes: text(note) },
+        ]);
+        scenarios.push({ ...scenario, issue });
+        continue;
+      }
+      const upToResult = actions.slice(0, scenario.actionCount);
+      const sources = [
+        ...(scenario.screenshotPath === null
+          ? []
+          : [{ name: "screenshot.png", file: scenario.screenshotPath }]),
+        ...upToResult.flatMap((action) =>
+          action.screenshot === null
+            ? []
+            : [
+                {
+                  name: path.basename(action.screenshot),
+                  file: path.join(run.dir, "evidence", path.basename(action.screenshot)),
+                },
+              ],
+        ),
+        ...(scenario.errorsPath === null
+          ? []
+          : [{ name: "errors.json", file: scenario.errorsPath }]),
+        ...run.takeovers.flatMap((takeover, position) =>
+          takeover.errorsPath === null
+            ? []
+            : [{ name: `takeover-${position + 1}.errors.json`, file: takeover.errorsPath }],
+        ),
+      ];
+      const attached: Array<{ readonly name: string; readonly bytes: Uint8Array }> = [];
+      for (const source of sources) {
+        const bytes = yield* guard(run, source.file).pipe(
+          Effect.andThen(fileSystem.readFile(source.file)),
+          Effect.orElseSucceed(() => null),
+        );
+        if (bytes !== null) attached.push({ name: source.name, bytes });
+      }
+      const steps = {
+        name: "steps.md",
+        bytes: text(
+          `# Every recorded browser action up to this result\n\n${allSteps(upToResult).join("\n")}\n`,
+        ),
+      };
+      const issueInput: QaIssue = {
+        run,
+        scenario,
+        actions: upToResult,
+        errors: errorsByResult.get(scenario.index) ?? null,
+        attachments: [steps.name, ...attached.map((file) => file.name)],
+      };
+      const issue = yield* writeIssueFiles(run, scenario.index, [
+        { name: "github.md", bytes: text(renderGithubIssue(issueInput)) },
+        { name: "jira.txt", bytes: text(renderJiraIssue(issueInput)) },
+        steps,
+        ...attached,
+      ]);
+      scenarios.push({ ...scenario, issue });
+    }
+    return { ...run, scenarios };
   });
 
   const writeReports = Effect.fnUntraced(function* (finished: QaRun) {
@@ -1068,6 +1218,12 @@ const make = Effect.gen(function* () {
         ),
       ),
       Effect.mapError(failure("Could not write the QA report.")),
+    );
+    // A bundle that cannot be written must not lose the report or leave the run open.
+    return yield* writeBundles(finished, actions, errorsByResult).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("QA issue bundles were not written", { error }).pipe(Effect.as(finished)),
+      ),
     );
   });
 

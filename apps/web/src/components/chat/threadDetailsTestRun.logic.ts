@@ -1,4 +1,4 @@
-import { QA_VERDICTS, type QaRun, type QaVerdict } from "@t3tools/contracts";
+import { currentQaScenarios, QA_VERDICTS, type QaRun, type QaVerdict } from "@t3tools/contracts";
 
 export const VERDICT_BADGE_VARIANT = {
   PASS: "success",
@@ -12,7 +12,8 @@ export const VERDICT_BADGE_VARIANT = {
 export function verdictSummary(run: Pick<QaRun, "scenarios">) {
   return QA_VERDICTS.map((verdict) => ({
     verdict,
-    count: run.scenarios.filter((scenario) => scenario.verdict === verdict).length,
+    count: currentQaScenarios(run.scenarios).filter((scenario) => scenario.verdict === verdict)
+      .length,
   })).filter((entry) => entry.count > 0);
 }
 

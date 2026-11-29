@@ -5,6 +5,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  currentQaScenarios,
   AuthOrchestrationOperateScope,
   type EnvironmentId,
   type QaRun,
@@ -113,7 +114,9 @@ export function ThreadDetailsTestRun(props: ThreadDetailsTestRunProps) {
   const run = runs.find((candidate) => candidate.runId === selectedRunId) ?? runs[0] ?? null;
   const earlierRuns = runs.filter((candidate) => candidate.runId !== run?.runId);
   const canOpenFolder = config?.availableEditors.includes("file-manager") === true;
-  const bugs = run?.scenarios.filter((scenario) => scenario.verdict === "FAIL") ?? [];
+  const bugs = currentQaScenarios(run?.scenarios ?? []).filter(
+    (scenario) => scenario.verdict === "FAIL",
+  );
 
   // Only a click opens the Evidence tab; recording a verdict never does.
   const openEvidence = (runId: string, index: number | null) => {
