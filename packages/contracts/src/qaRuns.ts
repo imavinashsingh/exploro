@@ -174,6 +174,19 @@ export const QaRunVideo = Schema.Struct({
 });
 export type QaRunVideo = typeof QaRunVideo.Type;
 
+/** A stretch the tester controlled the browser. Their clicks and typing are not recorded. */
+export const QaTakeover = Schema.Struct({
+  tabId: Schema.String,
+  startedAt: Schema.String,
+  /** Null while it lasts, or when a restart lost its end. */
+  endedAt: Schema.NullOr(Schema.String),
+  /** The errors seen during it, newest 50 of each. */
+  errorsPath: Schema.NullOr(Schema.String),
+  /** The run's error log number when it started. */
+  startSeq: NonNegativeInt,
+});
+export type QaTakeover = typeof QaTakeover.Type;
+
 export const QaSuiteId = QaRunId;
 export type QaSuiteId = typeof QaSuiteId.Type;
 
@@ -200,6 +213,7 @@ export const QaRun = Schema.Struct({
   finishedAt: Schema.NullOr(Schema.String),
   dir: Schema.String,
   scenarios: Schema.Array(QaScenario),
+  takeovers: Schema.Array(QaTakeover).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   recordingStartedAt: Schema.NullOr(Schema.String),
   video: Schema.NullOr(QaRunVideo),
   /** Why there is no video, so a report never leaves it out silently. */

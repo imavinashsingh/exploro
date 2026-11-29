@@ -61,7 +61,7 @@ const cut = (text: string, max: number) => (text.length <= max ? text : `${text.
 
 /** A reported entry as it is saved. `scrub` runs before the text is cut, so no half survives. */
 export function toLogEntry(
-  entry: PreviewDiagnostic,
+  entry: Exclude<PreviewDiagnostic, { readonly kind: "takeover" }>,
   seq: number,
   scrub: (text: string) => string,
 ): QaLogEntry {

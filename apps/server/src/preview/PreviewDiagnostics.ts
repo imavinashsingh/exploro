@@ -22,6 +22,13 @@ export type PreviewDiagnostic =
       readonly url: string;
       readonly status: number | null;
       readonly errorText?: string;
+    }
+  /** The tester took or released control of an agent's tab. */
+  | {
+      readonly kind: "takeover";
+      readonly timestamp: string;
+      readonly tabId: string;
+      readonly controlled: boolean;
     };
 
 /** How many entries wait per thread for a reader; older ones are counted as lost. */
@@ -33,11 +40,13 @@ export class PreviewDiagnostics extends Context.Service<
     /** Called from browser event listeners, so it never waits. */
     readonly report: (threadId: ThreadId, entry: PreviewDiagnostic) => void;
     /** Removes and returns what waits for the thread, with how many were lost before it. */
+    /** Whether a takeover change waits to be read. */
+    readonly hasTakeover: (threadId: ThreadId) => boolean;
     readonly take: (threadId: ThreadId) => {
       readonly entries: ReadonlyArray<PreviewDiagnostic>;
       readonly lost: number;
     };
-    /** A thread's id each time it gets its first waiting entry. */
+    /** A thread's id when it gets its first waiting entry, and with each takeover change. */
     readonly arrivals: Effect.Effect<PubSub.Subscription<ThreadId>, never, Scope.Scope>;
   }
 >()("t3/preview/PreviewDiagnostics") {}
@@ -55,11 +64,15 @@ const make = Effect.gen(function* () {
         return;
       }
       waiting.entries.push(entry);
+      // A takeover must be read even while earlier errors still wait for a run.
+      if (entry.kind === "takeover") PubSub.publishUnsafe(arrivals, threadId);
       if (waiting.entries.length > PENDING_DIAGNOSTIC_LIMIT) {
         waiting.entries.shift();
         waiting.lost += 1;
       }
     },
+    hasTakeover: (threadId) =>
+      pending.get(threadId)?.entries.some((entry) => entry.kind === "takeover") ?? false,
     take: (threadId) => {
       const waiting = pending.get(threadId) ?? { entries: [], lost: 0 };
       pending.delete(threadId);

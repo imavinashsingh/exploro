@@ -47,6 +47,17 @@ The run's `report.md` and `report.html` list every browser action the agent took
 including the ones that failed, and a picture of the page after a failure. Text typed into fields
 that look like passwords or codes is hidden. Regression suites replay only the actions that worked.
 
+## When you take over the browser
+
+If a thread has a test run and you take control of the agent's browser tab, the run records when you
+took and released control, and the console errors and failed requests seen meanwhile, even after the
+agent has stopped. Your clicks and typing are not recorded, so the steps have a gap. This works for
+agent tabs that run in Exploro's server browser. A server restart can lose a takeover's end.
+
+**Video is not guaranteed during a takeover.** If a recording is already running while the agent
+works, it shows whatever is on screen, including anything private you open or type. Recording stops
+when the agent's turn ends. Check a video before you share it.
+
 ## Errors
 
 Each result keeps the console errors and failed requests seen since the previous result, the newest

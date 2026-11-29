@@ -144,6 +144,48 @@ function markdownActions(run: QaRun, actions: ReadonlyArray<QaActionEntry>): Arr
   ];
 }
 
+const TAKEOVER_NOTE =
+  "While the tester controlled the browser, their clicks and typing were not recorded, so the steps have a gap.";
+
+/** Each takeover in words: when it ran and what failed during it. */
+function takeoverLines(run: QaRun, errors: ReadonlyArray<QaResultErrors | null>) {
+  return run.takeovers.map((takeover, index) => {
+    const saved = errors[index] ?? null;
+    return {
+      title: `${takeover.startedAt} to ${takeover.endedAt ?? "an end that was not recorded"}`,
+      errors: saved === null ? [] : [...consoleLines(saved), ...requestLines(saved)],
+    };
+  });
+}
+
+function markdownTakeovers(run: QaRun, errors: ReadonlyArray<QaResultErrors | null>) {
+  if (run.takeovers.length === 0) return [];
+  return [
+    "## Takeovers",
+    "",
+    TAKEOVER_NOTE,
+    "",
+    ...takeoverLines(run, errors).flatMap((takeover) => [
+      `- ${takeover.title}`,
+      ...takeover.errors.map((line) => `  - \`${line.replaceAll("`", "'")}\``),
+    ]),
+    "",
+  ];
+}
+
+function htmlTakeovers(run: QaRun, errors: ReadonlyArray<QaResultErrors | null>) {
+  if (run.takeovers.length === 0) return "";
+  const items = takeoverLines(run, errors).map(
+    (takeover) =>
+      `<li>${escapeHtml(takeover.title)}${
+        takeover.errors.length === 0 ? "" : `<pre>${escapeHtml(takeover.errors.join("\n"))}</pre>`
+      }</li>`,
+  );
+  return `<h2>Takeovers</h2>
+<p class="note">${TAKEOVER_NOTE}</p>
+<ul>${items.join("")}</ul>`;
+}
+
 function htmlActions(
   run: QaRun,
   actions: ReadonlyArray<QaActionEntry>,
@@ -170,6 +212,7 @@ export function renderMarkdownReport(
   run: QaRun,
   errorsFor: (index: number) => QaResultErrors | null = () => null,
   actions: ReadonlyArray<QaActionEntry> = [],
+  takeovers: ReadonlyArray<QaResultErrors | null> = [],
 ): string {
   const counts = verdictCounts(run);
   const summary = QA_VERDICTS.map((verdict) => `${verdict} ${counts[verdict]}`).join(" · ");
@@ -195,6 +238,7 @@ export function renderMarkdownReport(
     ERRORS_NOTE,
     "",
     ...markdownActions(run, actions),
+    ...markdownTakeovers(run, takeovers),
   ].join("\n");
 }
 
@@ -274,6 +318,7 @@ export function renderHtmlReport(
   imageBase64: (path: string) => string | null,
   errorsFor: (index: number) => QaResultErrors | null = () => null,
   actions: ReadonlyArray<QaActionEntry> = [],
+  takeovers: ReadonlyArray<QaResultErrors | null> = [],
 ): string {
   const counts = verdictCounts(run);
   const title = `QA report${run.site ? `: ${run.site}` : ""}`;
@@ -312,6 +357,7 @@ ${
 }
 <p class="note">${ERRORS_NOTE}</p>
 ${htmlActions(run, actions, imageBase64)}
+${htmlTakeovers(run, takeovers)}
 </body></html>
 `;
 }

@@ -7,9 +7,12 @@ import { ProjectId, ThreadId } from "@t3tools/contracts";
 import { assert, it } from "@effect/vitest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -304,6 +307,43 @@ it.layer(NodeServices.layer)("QaRuns", (it) => {
         assert.notInclude(markdown, "s3cret");
         assert.notInclude(markdown, "tok123");
         assert.deepStrictEqual(yield* qaRuns.readSteps(finished), []);
+      }),
+    ),
+  );
+
+  it.effect("saves a takeover's errors and times, also after the run finished", () =>
+    withQaRuns(
+      Effect.gen(function* () {
+        const qaRuns = yield* QaRuns.QaRuns;
+        const diagnostics = yield* PreviewDiagnostics.PreviewDiagnostics;
+        const fs = yield* FileSystem.FileSystem;
+        const cleanPage = page({ consoleEntries: [], networkEntries: [] });
+        yield* qaRuns.recordEvidence(threadId, loginPasses, cleanPage);
+        yield* qaRuns.finishRun(threadId, { projectId: null });
+
+        const timestamp = "1970-01-01T00:00:00.000Z";
+        const control = (controlled: boolean) =>
+          diagnostics.report(threadId, { kind: "takeover", tabId: "tab-1", controlled, timestamp });
+        const saved = yield* qaRuns.subscribe(threadId).pipe(
+          Stream.filter(({ runs }) => runs[0]?.takeovers[0]?.endedAt != null),
+          Stream.runHead,
+          Effect.forkChild({ startImmediately: true }),
+        );
+        control(true);
+        diagnostics.report(threadId, { kind: "console", timestamp, text: "broke by hand" });
+        control(false);
+        const run = Option.getOrThrow(yield* Fiber.join(saved)).runs[0]!;
+        assert.isNotNull(run.finishedAt);
+        const errors = yield* fs.readFileString(run.takeovers[0]!.errorsPath!);
+        assert.include(errors, "broke by hand");
+        const markdown = yield* fs.readFileString(run.reportMarkdownPath!);
+        assert.include(markdown, "The tester took control of the browser");
+        assert.include(markdown, "The tester released control");
+        assert.include(markdown, "broke by hand");
+
+        // Saving the takeover took nothing from the next result.
+        const next = yield* qaRuns.recordEvidence(threadId, loginPasses, cleanPage);
+        assert.deepStrictEqual(next.consoleErrors, ["broke by hand"]);
       }),
     ),
   );

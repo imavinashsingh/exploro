@@ -214,6 +214,10 @@ function locateRun(path: Path.Path, run: QaRun, dir: string, projectId: ProjectI
     video: run.video === null ? null : { ...run.video, path: evidence(run.video.path) },
     reportMarkdownPath: run.reportMarkdownPath === null ? null : path.join(dir, "report.md"),
     reportHtmlPath: run.reportHtmlPath === null ? null : path.join(dir, "report.html"),
+    takeovers: run.takeovers.map((takeover) => ({
+      ...takeover,
+      errorsPath: optional(takeover.errorsPath),
+    })),
     scenarios: run.scenarios.map((scenario) => ({
       ...scenario,
       screenshotPath: optional(scenario.screenshotPath),
@@ -479,6 +483,7 @@ const make = Effect.gen(function* () {
       finishedAt: null,
       dir: yield* claimRunDir(threadId, runId, Date.parse(startedAt)),
       scenarios: [],
+      takeovers: [],
       recordingStartedAt: null,
       video: null,
       videoUnavailableReason: null,
@@ -618,42 +623,64 @@ const make = Effect.gen(function* () {
     return state;
   });
 
-  /** Writes the thread's waiting errors to its open run's log. They wait while it has none. */
+  /**
+   * Writes the thread's waiting browser events to its open run. They wait while it has none,
+   * except a takeover's, which belong to the latest run even after it finished.
+   */
   const flushErrorsUnlocked = Effect.fnUntraced(
     function* (threadId: ThreadId) {
-      const open = findOpen(yield* load(threadId));
-      if (open === undefined) return;
-      if (open.kind === "regression") {
+      const runs = yield* load(threadId);
+      const open = findOpen(runs);
+      if (open?.kind === "regression") {
         diagnostics.take(threadId);
+        return;
+      }
+      const latest = runs.find((run) => run.kind === "exploratory");
+      const takingOver =
+        diagnostics.hasTakeover(threadId) ||
+        latest?.takeovers.some((takeover) => takeover.endedAt === null) === true;
+      const target = open ?? (takingOver ? latest : undefined);
+      if (target === undefined) {
+        // With no run at all there is nothing a takeover could belong to.
+        if (latest === undefined && diagnostics.hasTakeover(threadId)) diagnostics.take(threadId);
         return;
       }
       // Read first: without the passwords nothing may leave the queue for disk.
       const scrub = scrubber(yield* secretsFor(threadId));
-      const state = yield* errorLogState(open);
+      const state = yield* errorLogState(target);
       const waiting = diagnostics.take(threadId);
       // A page's first errors arrive just before its run starts.
       const earliest = Math.max(
-        Date.parse(open.startedAt) - 60_000,
+        Date.parse(target.startedAt) - 60_000,
         replayEndedAt.get(threadId) ?? Number.NEGATIVE_INFINITY,
       );
       state.seq += waiting.lost;
-      const added = waiting.entries
-        .filter((entry) => !(Date.parse(entry.timestamp) < earliest))
-        .map((entry) => toLogEntry(entry, (state.seq += 1), scrub));
-      if (added.length === 0) return;
-      yield* guard(open, errorLogPath(open));
-      yield* fileSystem.makeDirectory(open.dir, { recursive: true });
-      yield* fileSystem.writeFileString(
-        errorLogPath(open),
-        added.map((entry) => `${encodeLogEntry(entry)}\n`).join(""),
-        { flag: "a" },
-      );
-      state.lines += added.length;
+      let batch: Array<QaLogEntry> = [];
+      const write = Effect.suspend(() => {
+        if (batch.length === 0) return Effect.void;
+        const lines = batch.map((entry) => `${encodeLogEntry(entry)}\n`).join("");
+        state.lines += batch.length;
+        batch = [];
+        return guard(target, errorLogPath(target)).pipe(
+          Effect.andThen(fileSystem.makeDirectory(target.dir, { recursive: true })),
+          Effect.andThen(fileSystem.writeFileString(errorLogPath(target), lines, { flag: "a" })),
+        );
+      });
+      for (const entry of waiting.entries) {
+        if (entry.kind === "takeover") {
+          yield* write;
+          yield* recordTakeoverUnlocked(threadId, target.runId, entry, state.seq);
+          continue;
+        }
+        if (Date.parse(entry.timestamp) < earliest) continue;
+        batch.push(toLogEntry(entry, (state.seq += 1), scrub));
+      }
+      yield* write;
       if (state.lines <= QA_ERROR_LOG_LIMIT) return;
-      const kept = (yield* readErrorLog(open)).slice(-QA_ERROR_LOG_KEEP);
+      const kept = (yield* readErrorLog(target)).slice(-QA_ERROR_LOG_KEEP);
       yield* platform(
         writeFileStringAtomically({
-          filePath: errorLogPath(open),
+          filePath: errorLogPath(target),
           contents: kept.map((entry) => `${encodeLogEntry(entry)}\n`).join(""),
         }),
       );
@@ -667,8 +694,7 @@ const make = Effect.gen(function* () {
       Effect.catch((error) => Effect.logWarning("QA errors were not saved", { error })),
     );
 
-  const readErrors = (run: QaRun, scenario: QaScenario) => {
-    const file = scenario.errorsPath;
+  const readErrorsFile = (run: QaRun, file: string | null) => {
     if (file === null) return Effect.succeed(null);
     return guard(run, file).pipe(
       Effect.andThen(fileSystem.readFileString(file)),
@@ -679,6 +705,62 @@ const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => null),
     );
   };
+  const readErrors = (run: QaRun, scenario: QaScenario) => readErrorsFile(run, scenario.errorsPath);
+
+  /** Marks where a takeover starts or ends, and saves the errors seen during one. */
+  const recordTakeoverUnlocked = Effect.fnUntraced(function* (
+    threadId: ThreadId,
+    runId: string,
+    event: { readonly tabId: string; readonly controlled: boolean; readonly timestamp: string },
+    seq: number,
+  ) {
+    const run = (yield* load(threadId)).find((candidate) => candidate.runId === runId);
+    if (run === undefined) return;
+    const index = run.takeovers.findIndex(
+      (takeover) => takeover.tabId === event.tabId && takeover.endedAt === null,
+    );
+    if (event.controlled === index >= 0) return;
+    const evidenceDir = path.join(run.dir, "evidence");
+    yield* guard(run, actionLogPath(run));
+    yield* fileSystem.makeDirectory(evidenceDir, { recursive: true });
+    yield* fileSystem.writeFileString(
+      actionLogPath(run),
+      `${encodeActionEntry({
+        timestamp: event.timestamp,
+        description: event.controlled
+          ? "The tester took control of the browser. Their clicks and typing are not recorded."
+          : "The tester released control of the browser.",
+        error: null,
+        screenshot: null,
+      })}\n`,
+      { flag: "a" },
+    );
+    let takeovers = run.takeovers;
+    if (event.controlled) {
+      takeovers = [
+        ...run.takeovers,
+        {
+          tabId: event.tabId,
+          startedAt: event.timestamp,
+          endedAt: null,
+          errorsPath: null,
+          startSeq: seq,
+        },
+      ];
+    } else {
+      const errorsPath = path.join(evidenceDir, `takeover-${index + 1}.errors.json`);
+      yield* guard(run, errorsPath);
+      const errors = logWindow(yield* readErrorLog(run), run.takeovers[index]!.startSeq, seq);
+      yield* fileSystem.writeFileString(errorsPath, `${encodeResultErrors(errors)}\n`);
+      takeovers = run.takeovers.map((takeover, position) =>
+        position === index ? { ...takeover, endedAt: event.timestamp, errorsPath } : takeover,
+      );
+    }
+    const updated = { ...run, takeovers };
+    // A finished run's reports are already written.
+    if (updated.finishedAt !== null && !event.controlled) yield* writeReports(updated);
+    yield* save(updated);
+  });
 
   const appendStepUnlocked = Effect.fnUntraced(
     function* (threadId: ThreadId, step: QaReplayStep) {
@@ -920,12 +1002,22 @@ const make = Effect.gen(function* () {
       reportMarkdownPath,
       reportHtmlPath,
     };
-    const actions = yield* readActions(open).pipe(Effect.orElseSucceed(() => []));
+    yield* writeReports(finished);
+    return yield* save(finished);
+  });
+
+  const writeReports = Effect.fnUntraced(function* (finished: QaRun) {
+    const reportMarkdownPath = path.join(finished.dir, "report.md");
+    const reportHtmlPath = path.join(finished.dir, "report.html");
+    const takeoverErrors: Array<QaResultErrors | null> = [];
+    for (const takeover of finished.takeovers)
+      takeoverErrors.push(yield* readErrorsFile(finished, takeover.errorsPath));
+    const actions = yield* readActions(finished).pipe(Effect.orElseSucceed(() => []));
     const screenshots = new Map<string, string>();
     for (const action of actions) {
       if (action.screenshot === null) continue;
-      const file = path.join(open.dir, "evidence", path.basename(action.screenshot));
-      const bytes = yield* guard(open, file).pipe(
+      const file = path.join(finished.dir, "evidence", path.basename(action.screenshot));
+      const bytes = yield* guard(finished, file).pipe(
         Effect.andThen(fileSystem.readFile(file)),
         Effect.orElseSucceed(() => null),
       );
@@ -955,7 +1047,12 @@ const make = Effect.gen(function* () {
       Effect.andThen(
         fileSystem.writeFileString(
           reportMarkdownPath,
-          renderMarkdownReport(finished, (index) => errorsByResult.get(index) ?? null, actions),
+          renderMarkdownReport(
+            finished,
+            (index) => errorsByResult.get(index) ?? null,
+            actions,
+            takeoverErrors,
+          ),
         ),
       ),
       Effect.andThen(
@@ -966,12 +1063,12 @@ const make = Effect.gen(function* () {
             (screenshotPath) => screenshots.get(screenshotPath) ?? null,
             (index) => errorsByResult.get(index) ?? null,
             actions,
+            takeoverErrors,
           ),
         ),
       ),
       Effect.mapError(failure("Could not write the QA report.")),
     );
-    return yield* save(finished);
   });
 
   const deleteRunUnlocked = Effect.fnUntraced(function* (input: QaRunDeleteInput) {

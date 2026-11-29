@@ -1167,9 +1167,21 @@ const make = Effect.gen(function* () {
     if (!desktop) await recordCopies(cdp);
     page.setDefaultTimeout(NAVIGATION_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
-    const control = new SessionControl(snapshot.automationOwner ?? null, () =>
-      ServerBrowserPage.invalidateRefs(page),
-    );
+    let tabControlled = false;
+    // Every owner change passes here: take, release, a viewer leaving and the tab closing.
+    const control: SessionControl = new SessionControl(snapshot.automationOwner ?? null, () => {
+      ServerBrowserPage.invalidateRefs(page);
+      // Only an agent's tab is taken over; the user's own tabs are theirs all along.
+      const controlled = control.agentId !== null && control.controller !== null;
+      if (controlled === tabControlled) return;
+      tabControlled = controlled;
+      diagnostics.report(ThreadId.make(snapshot.threadId), {
+        kind: "takeover",
+        tabId: snapshot.tabId,
+        controlled,
+        timestamp: new Date().toISOString(),
+      });
+    });
     let pendingFileChooserOffer = Promise.resolve();
     const tab: ServerTab = {
       threadId: ThreadId.make(snapshot.threadId),
