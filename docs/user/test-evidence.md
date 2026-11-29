@@ -9,6 +9,9 @@ Open it from the right panel's list of surfaces, from **Open evidence** in the t
 section, or with **Open test evidence** in the command palette. It never opens by itself. While
 another tab is selected, an open Evidence tab shows how many scenarios failed in the latest run.
 
+The agent's final message in chat is short: totals, problems and what was not tested. Ask it for the
+full report, or another format such as one for Jira, when you need it.
+
 ## Attempts
 
 When you ask the agent to test something again, such as "run the test again" or "I fixed it, retest
