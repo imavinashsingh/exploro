@@ -14,6 +14,7 @@ const context = (overrides: Partial<ApplyContext> = {}): ApplyContext => ({
   today: "2026-11-29",
   observedRunId: "run-1",
   site: "https://shop.test",
+  scenarios: [],
   scrub: (text) => text.replaceAll("s3cret_pw!", "[hidden]"),
   newId: () => `n${(ids += 1)}`,
   ...overrides,
@@ -59,6 +60,49 @@ describe("app notes", () => {
     const result = applyLearned(empty, [{ op: "add", section: "quirks", text }], context());
     expect(result.changes).toEqual([]);
     expect(result.refused).toHaveLength(1);
+  });
+
+  // Shortened from what Haiku saved in nine real learning runs; two of the claims were false.
+  it.each([
+    "An empty value shows 'Display name is required.' but a whitespace-only value is saved",
+    "Saving with Email ticked shows 'Choices stored.' but the choice does not persist",
+    "Unknown invoice INV-999 shows no value and no not-found message",
+    "An address with no domain (a@) is accepted with 'Invitation sent to a@.'",
+    "Clicking Go leaves the three listed items unchanged, so the search does not visibly filter",
+    "Value 0 shows 'Enter a whole number from 1 to 500.' and 500 shows 'Limit set to 500.'",
+    "Creating a label says it was created but the label does not appear in Existing labels",
+    "Impossible date 31.02 is accepted instead of being rejected",
+    "Valid date 25.12 is accepted with 'Holiday added on 25.12.'",
+    "Duplicate label urgent is rejected works fine",
+  ])("refuses a test result or bug claim as a note: %s", (text) => {
+    const result = applyLearned(
+      empty,
+      [{ op: "add", section: "quirks", text }],
+      context({ scenarios: ["Duplicate label urgent is rejected"] }),
+    );
+    expect(result.changes).toEqual([]);
+    expect(result.refused[0]).toContain("how to use the app");
+  });
+
+  it.each([
+    "Invoice lookup is at Workspace > Billing > Invoices. Enter the number and click Open",
+    "Messages preferences: two checkboxes and a 'Store choices' button. Saving adds ?sent=1",
+    "Document search is at Records > Library; the list shows Alpha report and Beta summary",
+    "The date fields accept only DD.MM.YYYY",
+    "Search runs when you press Enter; the Go button only clears the box",
+    "/catalog alone is a 404; labels are at /admin/catalog/tags",
+  ])("keeps a note about using the app: %s", (text) => {
+    const result = applyLearned(empty, [{ op: "add", section: "routes", text }], context());
+    expect(result.refused).toEqual([]);
+  });
+
+  it("keeps what the user said even when it speaks of expected behaviour", () => {
+    const result = applyLearned(
+      empty,
+      [{ op: "add", section: "about", text: "Expired codes should be rejected", userSaid: true }],
+      context(),
+    );
+    expect(result.changes).toHaveLength(1);
   });
 
   it("saves an observation only from a run that observed something", () => {

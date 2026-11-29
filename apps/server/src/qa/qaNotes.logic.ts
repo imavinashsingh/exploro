@@ -118,7 +118,18 @@ export function renderNotes(notes: QaNotes): string {
 
 const SIGN_IN_STEPS = /\b(?:sign|log)[ -]?in (?:with|using|as)\b|\b(?:otp|verification code)\b/i;
 
+// How an observed note reads when it reports what a test found. That may be wrong or get fixed,
+// and a later run that believes it may not check. English wording only, so some will slip through.
+const TEST_OUTCOME =
+  /\b(?:accepted|rejected|should(?:n't)?|bugs?|broken|fail(?:s|ed|ure)?|pass(?:es|ed)?|instead of|incorrect(?:ly)?|works fine|does not (?:visibly |actually )?(?:appear|persist|filter|work|save|show)|(?:is|are) saved)\b|\bshows? (?:['"‘“]|no\b)/i;
+
+const reportsAnOutcome = (text: string, scenarios: ReadonlyArray<string>) =>
+  TEST_OUTCOME.test(text) ||
+  scenarios.some((scenario) => text.toLowerCase().includes(scenario.toLowerCase()));
+
 export interface ApplyContext {
+  /** The names of the run's results, which a note must not repeat. */
+  readonly scenarios: ReadonlyArray<string>;
   readonly today: string;
   /** The run that observed something with a PASS or FAIL; null when none did. */
   readonly observedRunId: string | null;
@@ -193,6 +204,12 @@ export function applyLearned(
       SIGN_IN_STEPS.test(text)
     ) {
       refuse("notes never hold passwords, secrets or sign-in steps.");
+      continue;
+    }
+    if (!entry.userSaid && reportsAnOutcome(text, context.scenarios)) {
+      refuse(
+        "notes say how to use the app, such as where a feature is or how a control works. What you saw it accept, reject or show belongs in results.",
+      );
       continue;
     }
     if (!entry.userSaid && context.observedRunId === null) {

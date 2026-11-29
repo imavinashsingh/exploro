@@ -11,8 +11,15 @@ or nothing. Notes save without asking you. If the agent's turn ends without fini
 nothing is saved. The run's report lists every change with the old and new text, and says when
 something other than Exploro changed the file.
 
-Exploro refuses notes that look like passwords or sign-in steps, but it can miss things. The file
-holds up to 12,000 characters; when it is full, the agent has to merge or remove notes first.
+Notes say how to use your app: where features are, workflow steps and unusual controls. Test
+findings belong in results, because a finding may be wrong or get fixed, and a later run that believes
+it may not check again. Exploro refuses agent notes worded like findings, such as what was accepted or
+rejected or which message appeared. It also refuses notes that look like passwords or sign-in steps.
+These checks go by wording, mostly English, so they can miss things or refuse a useful note. They do
+not check whether a note is true. What you tell the agent to remember is not checked for findings, and
+neither are your own edits to the file.
+
+The file holds up to 12,000 characters; when it is full, the agent has to merge or remove notes first.
 
 ## Edit or reset
 

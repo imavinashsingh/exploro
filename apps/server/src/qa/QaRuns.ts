@@ -878,6 +878,7 @@ const make = Effect.gen(function* () {
       const result = applyLearned(parseNotes(found.text ?? ""), learned, {
         today,
         observedRunId: observed ? run.runId : null,
+        scenarios: run?.scenarios.map((scenario) => scenario.scenario) ?? [],
         site: run?.site ? qaSiteOrigin(run.site) : null,
         scrub,
         newId: () => ids.shift()!,
