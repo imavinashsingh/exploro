@@ -1,5 +1,7 @@
 import { QA_VERDICTS, type QaRun, type QaScenario, type QaVerdict } from "@t3tools/contracts";
 
+import { type QaResultErrors, requestLine, resultErrors } from "./qaErrorLog.ts";
+
 export const QA_VIDEO_FILE = "session.webm";
 
 function verdictCounts(run: Pick<QaRun, "scenarios">): Record<QaVerdict, number> {
@@ -39,21 +41,36 @@ const visualImages = (visual: NonNullable<QaScenario["visual"]>) =>
     ["Difference", visual.diffPath],
   ].filter((image): image is [string, string] => image[1] !== null);
 
-const requestLines = (scenario: QaScenario) =>
-  scenario.failedRequests.map(
-    (request) =>
-      `${request.status ?? "ERR"} ${request.method} ${request.url}${
-        request.errorText ? ` (${request.errorText})` : ""
-      }`,
-  );
+/** A result's saved errors, or what an older run kept in the result itself. */
+const errorsOf = (scenario: QaScenario, saved: QaResultErrors | null): QaResultErrors =>
+  saved ?? {
+    ...resultErrors(
+      scenario.consoleErrors.map((text) => ({ timestamp: "", text })),
+      scenario.failedRequests.map((request) => ({
+        ...request,
+        timestamp: request.timestamp ?? "",
+      })),
+      0,
+    ),
+    consoleLeftOut: Math.max(0, scenario.consoleErrorCount - scenario.consoleErrors.length),
+    requestsLeftOut: Math.max(0, scenario.failedRequestCount - scenario.failedRequests.length),
+  };
 
-/** Only the first few requests are kept with a verdict; the network log has them all. */
-const requestTotal = (scenario: QaScenario) =>
-  scenario.failedRequests.length === 0
-    ? String(scenario.failedRequestCount)
-    : `${scenario.failedRequestCount} (${scenario.failedRequests.length} of ${scenario.failedRequestCount} shown)`;
+const timed = (timestamp: string, text: string) => (timestamp ? `${timestamp} ${text}` : text);
+const consoleLines = (errors: QaResultErrors) =>
+  errors.console.map((entry) => timed(entry.timestamp, entry.text.replace(/\s+/g, " ")));
+const requestLines = (errors: QaResultErrors) =>
+  errors.requests.map((request) => timed(request.timestamp, requestLine(request)));
 
-function markdownScenario(scenario: QaScenario): string {
+/** "62 (12 earlier left out)", so a shortened list never reads as the whole one. */
+const total = (shown: number, leftOut: number) =>
+  leftOut === 0 ? String(shown) : `${shown + leftOut} (${leftOut} earlier left out)`;
+const lostNote = (lost: number) => (lost === 0 ? null : `${lost} more errors could not be kept.`);
+const ERRORS_NOTE =
+  "Errors are those since the previous result. That does not show they caused it.";
+
+function markdownScenario(scenario: QaScenario, saved: QaResultErrors | null): string {
+  const errors = errorsOf(scenario, saved);
   const lines = [`### ${scenario.index + 1}. ${scenario.scenario}: ${scenario.verdict}`, ""];
   if (scenario.downgradeReason) lines.push(`> ${scenario.downgradeReason}`, "");
   lines.push(scenario.note, "");
@@ -66,10 +83,13 @@ function markdownScenario(scenario: QaScenario): string {
     lines.push(`- **Video:** ${formatVideoOffset(scenario.videoOffsetMs)}`);
   }
   lines.push(
-    `- **Console errors:** ${scenario.consoleErrorCount}`,
-    `- **Failed requests:** ${requestTotal(scenario)}`,
-    ...requestLines(scenario).map((line) => `  - \`${line}\``),
+    `- **Console errors:** ${total(errors.console.length, errors.consoleLeftOut)}`,
+    ...consoleLines(errors).map((line) => `  - \`${line.replaceAll("`", "'")}\``),
+    `- **Failed requests:** ${total(errors.requests.length, errors.requestsLeftOut)}`,
+    ...requestLines(errors).map((line) => `  - \`${line.replaceAll("`", "'")}\``),
   );
+  const lost = lostNote(errors.lost);
+  if (lost !== null) lines.push(`- ${lost}`);
   if (scenario.steps.length > 0) {
     lines.push("", "Steps:", "", ...scenario.steps.map((step, index) => `${index + 1}. ${step}`));
   }
@@ -84,7 +104,10 @@ function markdownScenario(scenario: QaScenario): string {
   return lines.join("\n");
 }
 
-export function renderMarkdownReport(run: QaRun): string {
+export function renderMarkdownReport(
+  run: QaRun,
+  errorsFor: (index: number) => QaResultErrors | null = () => null,
+): string {
   const counts = verdictCounts(run);
   const summary = QA_VERDICTS.map((verdict) => `${verdict} ${counts[verdict]}`).join(" · ");
   return [
@@ -102,7 +125,11 @@ export function renderMarkdownReport(run: QaRun): string {
     "",
     run.scenarios.length === 0
       ? "No scenarios were recorded."
-      : run.scenarios.map(markdownScenario).join("\n\n"),
+      : run.scenarios
+          .map((scenario) => markdownScenario(scenario, errorsFor(scenario.index)))
+          .join("\n\n"),
+    "",
+    ERRORS_NOTE,
     "",
   ].join("\n");
 }
@@ -131,7 +158,9 @@ function htmlScenario(
   scenario: QaScenario,
   imageBase64: (path: string) => string | null,
   hasVideo: boolean,
+  saved: QaResultErrors | null,
 ): string {
+  const errors = errorsOf(scenario, saved);
   const screenshot = scenario.screenshotPath ? imageBase64(scenario.screenshotPath) : null;
   const visual = scenario.visual
     ? `<p><strong>Visual:</strong> ${escapeHtml(describeVisual(scenario.visual))}</p>
@@ -144,15 +173,17 @@ function htmlScenario(
         })
         .join("")}</div>`
     : "";
-  const requests = requestLines(scenario);
+  const requests = requestLines(errors);
+  const consoleText = consoleLines(errors);
+  const lost = lostNote(errors.lost);
   const facts = [
     ["Recorded at", scenario.recordedAt],
     scenario.severity ? ["Severity", scenario.severity] : null,
     scenario.expected ? ["Expected", scenario.expected] : null,
     scenario.actual ? ["Actual", scenario.actual] : null,
     scenario.pageUrl ? ["Page", scenario.pageUrl] : null,
-    ["Console errors", String(scenario.consoleErrorCount)],
-    ["Failed requests", requestTotal(scenario)],
+    ["Console errors", total(errors.console.length, errors.consoleLeftOut)],
+    ["Failed requests", total(errors.requests.length, errors.requestsLeftOut)],
   ].filter((fact): fact is [string, string] => fact !== null);
   const video =
     hasVideo && scenario.videoOffsetMs !== null
@@ -165,7 +196,8 @@ ${scenario.downgradeReason ? `<p class="note">${escapeHtml(scenario.downgradeRea
 <dl>${facts.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join("")}</dl>
 ${scenario.steps.length > 0 ? `<ol>${scenario.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>` : ""}
 ${requests.length > 0 ? `<pre>${escapeHtml(requests.join("\n"))}</pre>` : ""}
-${scenario.consoleErrors.length > 0 ? `<pre>${escapeHtml(scenario.consoleErrors.join("\n"))}</pre>` : ""}
+${consoleText.length > 0 ? `<pre>${escapeHtml(consoleText.join("\n"))}</pre>` : ""}
+${lost === null ? "" : `<p class="note">${lost}</p>`}
 ${video}
 ${screenshot ? `<img alt="${escapeHtml(scenario.scenario)}" src="data:image/png;base64,${screenshot}">` : ""}
 ${visual}
@@ -173,7 +205,11 @@ ${visual}
 }
 
 /** Self-contained: screenshots are inlined, the video is the file beside the report. */
-export function renderHtmlReport(run: QaRun, imageBase64: (path: string) => string | null): string {
+export function renderHtmlReport(
+  run: QaRun,
+  imageBase64: (path: string) => string | null,
+  errorsFor: (index: number) => QaResultErrors | null = () => null,
+): string {
   const counts = verdictCounts(run);
   const title = `QA report${run.site ? `: ${run.site}` : ""}`;
   return `<!doctype html>
@@ -204,9 +240,12 @@ ${
   run.scenarios.length === 0
     ? "<p>No scenarios were recorded.</p>"
     : run.scenarios
-        .map((scenario) => htmlScenario(scenario, imageBase64, run.video !== null))
+        .map((scenario) =>
+          htmlScenario(scenario, imageBase64, run.video !== null, errorsFor(scenario.index)),
+        )
         .join("\n")
 }
+<p class="note">${ERRORS_NOTE}</p>
 </body></html>
 `;
 }

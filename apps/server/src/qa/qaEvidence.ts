@@ -169,25 +169,35 @@ const isFailedRequest = (entry: { readonly failed: boolean; readonly status: num
 const after = (since: string | null) => (timestamp: string) =>
   since === null || !(Date.parse(timestamp) <= Date.parse(since));
 
-/** Counts only what happened after `since`, the previous verdict; the log files keep everything. */
-export function summarizeLogs(
+/** The errors in a tab's own buffers after `since`, for a browser that reports none itself. */
+export function snapshotErrors(
   consoleEntries: ReturnType<typeof sanitizeConsoleEntries>,
   networkEntries: ReturnType<typeof sanitizeNetworkEntries>,
   since: string | null,
 ) {
   const isNew = after(since);
-  const errors = consoleEntries.filter((entry) => isConsoleError(entry) && isNew(entry.timestamp));
-  const failed = networkEntries.filter((entry) => isFailedRequest(entry) && isNew(entry.timestamp));
   return {
-    consoleErrorCount: errors.length,
-    failedRequestCount: failed.length,
-    consoleErrors: errors.slice(0, MAX_SUMMARY_ITEMS).map((entry) => cut(entry.text, 300)),
-    failedRequests: failed.slice(0, MAX_SUMMARY_ITEMS).map((entry): QaFailedRequest => ({
-      method: entry.method,
-      url: entry.url,
-      status: entry.status,
-      ...(entry.errorText === undefined ? {} : { errorText: entry.errorText }),
-    })),
+    console: consoleEntries
+      .filter((entry) => isConsoleError(entry) && isNew(entry.timestamp))
+      .map((entry) => ({ timestamp: entry.timestamp, text: cut(entry.text, 1000) })),
+    requests: networkEntries
+      .filter((entry) => isFailedRequest(entry) && isNew(entry.timestamp))
+      .map(({ failed: _, ...entry }) => entry),
+  };
+}
+
+/** The counts and the newest few a result shows without reading its errors file. */
+export function summarizeErrors(errors: {
+  readonly console: ReadonlyArray<{ readonly text: string }>;
+  readonly consoleLeftOut: number;
+  readonly requests: ReadonlyArray<QaFailedRequest>;
+  readonly requestsLeftOut: number;
+}) {
+  return {
+    consoleErrorCount: errors.console.length + errors.consoleLeftOut,
+    failedRequestCount: errors.requests.length + errors.requestsLeftOut,
+    consoleErrors: errors.console.slice(-MAX_SUMMARY_ITEMS).map((entry) => cut(entry.text, 300)),
+    failedRequests: errors.requests.slice(-MAX_SUMMARY_ITEMS),
   };
 }
 

@@ -49,6 +49,8 @@ export class QaRecorder extends Context.Service<
       scope: McpInvocationContext.McpThreadInvocationScope,
       tabId: PreviewTabId,
     ) => Effect.Effect<void>;
+    /** Keeps a secure-card value out of everything the thread's runs save. */
+    readonly rememberSecret: (threadId: ThreadId, value: string) => Effect.Effect<void>;
     /** Logs a step the agent took, with the user's passwords written as placeholders. */
     readonly stepPerformed: (threadId: ThreadId, step: QaReplayStep) => Effect.Effect<void>;
     /** Closes a run that has results and starts the next one, for a retest. */
@@ -203,7 +205,14 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
-  return QaRecorder.of({ browserOpened, startVideo, stepPerformed, startRun, finish });
+  return QaRecorder.of({
+    browserOpened,
+    startVideo,
+    stepPerformed,
+    startRun,
+    finish,
+    rememberSecret: qaRuns.rememberSecret,
+  });
 });
 
 export const layer = Layer.effect(QaRecorder, make);

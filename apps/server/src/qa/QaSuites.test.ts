@@ -28,6 +28,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as PreviewAutomationBroker from "../mcp/PreviewAutomationBroker.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
+import * as PreviewDiagnostics from "../preview/PreviewDiagnostics.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as QaCredentials from "./QaCredentials.ts";
@@ -175,6 +176,7 @@ const layer = (options: {
           browserOpened: () => Effect.void,
           startVideo: () => Effect.void,
           stepPerformed: () => Effect.void,
+          rememberSecret: () => Effect.void,
           startRun: () => Effect.die("Replays do not start retest runs."),
           finish: (id, kind = "exploratory") => runs.finishRun(id, { projectId: null, kind }),
         });
@@ -192,6 +194,7 @@ const layer = (options: {
     return QaSuites.layer.pipe(
       Layer.provideMerge(recorder),
       Layer.provideMerge(qaRuns),
+      Layer.provide(PreviewDiagnostics.layer),
       Layer.provide(folders),
       Layer.provideMerge(QaCredentials.layer),
       Layer.provide(ServerSecretStore.layer),

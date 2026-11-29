@@ -7,8 +7,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
-import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import { threadProvidedSecretsInOrder } from "./providedSecrets.ts";
+import type { QaResultErrors } from "./qaErrorLog.ts";
 import { redactUrl, scrubber } from "./qaEvidence.ts";
 import { describeStep } from "./qaReplay.ts";
 import * as QaRuns from "./QaRuns.ts";
@@ -60,6 +59,7 @@ export function renderBugReport(
   scenario: QaScenario,
   loggedSteps: ReadonlyArray<QaReplayStep> | null,
   secrets: ReadonlyArray<string>,
+  saved: QaResultErrors | null = null,
 ): QaBugReport {
   const scrub = reportScrubber(secrets);
   const prose = (text: string) => asProse(scrub(text));
@@ -106,13 +106,15 @@ export function renderBugReport(
   if (otherSteps.length > 0) section(otherHeading, otherSteps);
   if (scenario.note.trim()) section("Agent's notes", [prose(scenario.note)]);
 
-  const requests = scenario.failedRequests.map(
-    (request) =>
-      `${request.status ?? "ERR"} ${request.method} ${scrub(redactUrl(request.url))}${
-        request.errorText ? ` (${scrub(request.errorText)})` : ""
-      }`,
-  );
-  const errors = scenario.consoleErrors.map(scrub);
+  const requests = (saved?.requests ?? scenario.failedRequests).map((request) => {
+    const line = `${request.status ?? "ERR"} ${request.method} ${scrub(redactUrl(request.url))}${
+      request.errorText ? ` (${scrub(request.errorText)})` : ""
+    }`;
+    return request.timestamp ? `${request.timestamp} ${line}` : line;
+  });
+  const errors = saved
+    ? saved.console.map((entry) => `${entry.timestamp} ${scrub(entry.text)}`)
+    : scenario.consoleErrors.map(scrub);
   const counted = (label: string, shown: number, total: number) =>
     total === 0 ? `${label}: none` : `${label} (${shown} of ${total} shown):`;
   section("Errors since the previous verdict", [
@@ -132,7 +134,6 @@ export function renderBugReport(
 
 export const buildBugReport = Effect.fn("QaBugReport.build")(function* (input: QaBugReportInput) {
   const qaRuns = yield* QaRuns.QaRuns;
-  const threads = yield* ThreadManagementService.ThreadManagementService;
   const run = (yield* qaRuns.list(input.threadId)).find(
     (candidate) => candidate.runId === input.runId,
   );
@@ -141,11 +142,7 @@ export const buildBugReport = Effect.fn("QaBugReport.build")(function* (input: Q
     return yield* new QaRunError({ message: "That scenario no longer exists." });
   }
   // Without the passwords the report could leak one, so a failed read fails the report.
-  const secrets = yield* threadProvidedSecretsInOrder(threads, input.threadId).pipe(
-    Effect.mapError(
-      (cause) => new QaRunError({ message: "Could not read the test's thread.", cause }),
-    ),
-  );
+  const secrets = yield* qaRuns.secretsFor(input.threadId);
   const { stepCount } = scenario;
   // A replay logs no steps, and a log shorter than the verdict's position has lost some.
   const loggedSteps =
@@ -155,5 +152,5 @@ export const buildBugReport = Effect.fn("QaBugReport.build")(function* (input: Q
           Effect.map((steps) => (steps.length < stepCount ? null : steps.slice(0, stepCount))),
           Effect.orElseSucceed(() => null),
         );
-  return renderBugReport(scenario, loggedSteps, secrets);
+  return renderBugReport(scenario, loggedSteps, secrets, yield* qaRuns.readErrors(run, scenario));
 });

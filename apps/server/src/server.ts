@@ -102,6 +102,7 @@ import * as PreviewManager from "./preview/Manager.ts";
 import * as PortScanner from "./preview/PortScanner.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as PreviewAgentActivity from "./preview/PreviewAgentActivity.ts";
+import * as PreviewDiagnostics from "./preview/PreviewDiagnostics.ts";
 import * as QaSuites from "./qa/QaSuites.ts";
 import * as QaRecorder from "./qa/QaRecorder.ts";
 import * as QaRuns from "./qa/QaRuns.ts";
@@ -886,7 +887,13 @@ const layerMakeRoutes = Layer.mergeAll(
   // The same activity instance RunExecutionService reports to, by layer memoization.
   Layer.provide(
     ServerBrowser.layer.pipe(
-      Layer.provide(Layer.merge(DesktopBrowserChannel.layer, PreviewAgentActivity.layer)),
+      Layer.provide(
+        Layer.mergeAll(
+          DesktopBrowserChannel.layer,
+          PreviewAgentActivity.layer,
+          PreviewDiagnostics.layer,
+        ),
+      ),
     ),
   ),
   Layer.provide(PreviewBrowser.layer),
@@ -896,7 +903,7 @@ const layerMakeRoutes = Layer.mergeAll(
       Layer.provide(PreviewAgentActivity.layer),
       Layer.provideMerge(
         QaRecorder.layer.pipe(
-          Layer.provideMerge(QaRuns.layer),
+          Layer.provideMerge(QaRuns.layer.pipe(Layer.provide(PreviewDiagnostics.layer))),
           Layer.provide(PreviewAgentActivity.layer),
         ),
       ),

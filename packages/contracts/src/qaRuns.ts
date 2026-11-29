@@ -49,6 +49,7 @@ export const QaFailedRequest = Schema.Struct({
   url: Schema.String,
   status: Schema.NullOr(Schema.Number),
   errorText: Schema.optional(Schema.String),
+  timestamp: Schema.optional(Schema.String),
 });
 export type QaFailedRequest = typeof QaFailedRequest.Type;
 
@@ -147,6 +148,10 @@ export const QaScenario = Schema.Struct({
   screenshotPath: Schema.NullOr(Schema.String),
   consolePath: Schema.NullOr(Schema.String),
   networkPath: Schema.NullOr(Schema.String),
+  /** The errors since the previous result, newest 50 of each; null for older runs. */
+  errorsPath: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  /** The last number of the run's error log this result covers. */
+  errorSeq: NonNegativeInt.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
   consoleErrorCount: NonNegativeInt,
   failedRequestCount: NonNegativeInt,
   /** The first few, so the panel can show them without reading the log files. */

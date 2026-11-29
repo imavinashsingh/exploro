@@ -33,6 +33,21 @@ import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as PreviewDiagnostics from "../preview/PreviewDiagnostics.ts";
+import {
+  decodeLogEntry,
+  decodeResultErrors,
+  encodeLogEntry,
+  encodeResultErrors,
+  logWindow,
+  QA_ERROR_LOG_FILE,
+  QA_ERROR_LOG_KEEP,
+  QA_ERROR_LOG_LIMIT,
+  type QaLogEntry,
+  type QaResultErrors,
+  resultErrors,
+  toLogEntry,
+} from "./qaErrorLog.ts";
 import { providedSecretsInOrder, threadProvidedSecretsInOrder } from "./providedSecrets.ts";
 import {
   QA_MAX_SCENARIOS_PER_RUN,
@@ -45,8 +60,9 @@ import {
   scenarioFileStem,
   scrubber,
   scrubEvidence,
+  snapshotErrors,
   stepsFor,
-  summarizeLogs,
+  summarizeErrors,
 } from "./qaEvidence.ts";
 import * as QaFolders from "./QaFolders.ts";
 import { QA_VIDEO_FILE, renderHtmlReport, renderMarkdownReport } from "./qaReport.ts";
@@ -73,6 +89,12 @@ export interface QaPageCapture {
 export class QaRuns extends Context.Service<
   QaRuns,
   {
+    /** Keeps a value typed through the secure card in memory, so nothing saves it. */
+    readonly rememberSecret: (threadId: ThreadId, value: string) => Effect.Effect<void>;
+    /** The thread's passwords: those typed in chat and on the secure card since start. */
+    readonly secretsFor: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<string>, QaRunError>;
+    /** The errors saved beside a result; null when it has none. */
+    readonly readErrors: (run: QaRun, scenario: QaScenario) => Effect.Effect<QaResultErrors | null>;
     /** The thread's unfinished run, started now if it has none. */
     readonly ensureRun: (
       threadId: ThreadId,
@@ -181,6 +203,7 @@ function locateRun(path: Path.Path, run: QaRun, dir: string, projectId: ProjectI
       ...scenario,
       screenshotPath: optional(scenario.screenshotPath),
       consolePath: optional(scenario.consolePath),
+      errorsPath: optional(scenario.errorsPath),
       networkPath: optional(scenario.networkPath),
       visual:
         scenario.visual === null
@@ -202,6 +225,13 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const folders = yield* QaFolders.QaFolders;
   const threads = yield* ThreadManagementService.ThreadManagementService;
+  const diagnostics = yield* PreviewDiagnostics.PreviewDiagnostics;
+  // Secure-card values, never written to disk, so a restart forgets them.
+  const typedSecrets = new Map<ThreadId, Set<string>>();
+  // The last number and the line count of each run's error log, read from its file once.
+  const errorLogs = new Map<string, { seq: number; lines: number }>();
+  // Entries up to here came from a replay, which cleans its own evidence.
+  const replayEndedAt = new Map<ThreadId, number>();
   const changes = yield* PubSub.unbounded<ThreadId>();
   const lock = yield* Semaphore.make(1);
   const cache = new Map<ThreadId, ReadonlyArray<QaRun>>();
@@ -276,12 +306,18 @@ const make = Effect.gen(function* () {
     Effect.mapError(failure("Could not read the thread's QA runs.")),
   );
 
+  const secretsFor = (threadId: ThreadId) =>
+    threadProvidedSecretsInOrder(threads, threadId).pipe(
+      Effect.map((chat) => [...new Set([...chat, ...(typedSecrets.get(threadId) ?? [])])]),
+      Effect.mapError(failure("Could not read the test's thread.")),
+    );
+
   /**
    * A run folder's name, without the thread's passwords. A title cut short can hold part of one,
    * so the title is also read for itself. If the chat cannot be read, the title is left out.
    */
   const folderName = (threadId: ThreadId, startedAtMillis: number, title: string) =>
-    threadProvidedSecretsInOrder(threads, threadId).pipe(
+    secretsFor(threadId).pipe(
       Effect.map((secrets) => scrubber([...secrets, ...providedSecretsInOrder([title])])(title)),
       Effect.orElseSucceed(() => ""),
       Effect.map((safeTitle) => QaFolders.runFolderName(startedAtMillis, safeTitle)),
@@ -479,6 +515,101 @@ const make = Effect.gen(function* () {
     Effect.mapError(failure("Could not read the run's browser steps.")),
   );
 
+  const errorLogPath = (run: Pick<QaRun, "dir">) => path.join(run.dir, QA_ERROR_LOG_FILE);
+
+  const readErrorLog = Effect.fnUntraced(function* (run: QaRun) {
+    yield* guard(run, errorLogPath(run));
+    const text = yield* fileSystem.readFileString(errorLogPath(run)).pipe(
+      Effect.catchIf(
+        (error) => error.reason._tag === "NotFound",
+        () => Effect.succeed(""),
+      ),
+    );
+    return text.split("\n").flatMap((line): Array<QaLogEntry> => {
+      const entry = decodeLogEntry(line);
+      return entry._tag === "Some" ? [entry.value] : [];
+    });
+  });
+
+  const errorLogState = Effect.fnUntraced(function* (run: QaRun) {
+    const known = errorLogs.get(run.runId);
+    if (known !== undefined) return known;
+    const entries = yield* readErrorLog(run);
+    // Numbers continue after a restart, also past a line a crash cut short.
+    const state = {
+      seq: Math.max(
+        0,
+        ...entries.map((entry) => entry.seq),
+        ...run.scenarios.map((scenario) => scenario.errorSeq),
+      ),
+      lines: entries.length,
+    };
+    errorLogs.set(run.runId, state);
+    return state;
+  });
+
+  /** Writes the thread's waiting errors to its open run's log. They wait while it has none. */
+  const flushErrorsUnlocked = Effect.fnUntraced(
+    function* (threadId: ThreadId) {
+      const open = findOpen(yield* load(threadId));
+      if (open === undefined) return;
+      if (open.kind === "regression") {
+        diagnostics.take(threadId);
+        return;
+      }
+      // Read first: without the passwords nothing may leave the queue for disk.
+      const scrub = scrubber(yield* secretsFor(threadId));
+      const state = yield* errorLogState(open);
+      const waiting = diagnostics.take(threadId);
+      // A page's first errors arrive just before its run starts.
+      const earliest = Math.max(
+        Date.parse(open.startedAt) - 60_000,
+        replayEndedAt.get(threadId) ?? Number.NEGATIVE_INFINITY,
+      );
+      state.seq += waiting.lost;
+      const added = waiting.entries
+        .filter((entry) => !(Date.parse(entry.timestamp) < earliest))
+        .map((entry) => toLogEntry(entry, (state.seq += 1), scrub));
+      if (added.length === 0) return;
+      yield* guard(open, errorLogPath(open));
+      yield* fileSystem.makeDirectory(open.dir, { recursive: true });
+      yield* fileSystem.writeFileString(
+        errorLogPath(open),
+        added.map((entry) => `${encodeLogEntry(entry)}\n`).join(""),
+        { flag: "a" },
+      );
+      state.lines += added.length;
+      if (state.lines <= QA_ERROR_LOG_LIMIT) return;
+      const kept = (yield* readErrorLog(open)).slice(-QA_ERROR_LOG_KEEP);
+      yield* platform(
+        writeFileStringAtomically({
+          filePath: errorLogPath(open),
+          contents: kept.map((entry) => `${encodeLogEntry(entry)}\n`).join(""),
+        }),
+      );
+      state.lines = kept.length;
+    },
+    Effect.mapError(failure("Could not save the browser's errors.")),
+  );
+
+  const flushErrors = (threadId: ThreadId) =>
+    flushErrorsUnlocked(threadId).pipe(
+      Effect.catch((error) => Effect.logWarning("QA errors were not saved", { error })),
+    );
+
+  const readErrors = (run: QaRun, scenario: QaScenario) => {
+    const file = scenario.errorsPath;
+    if (file === null) return Effect.succeed(null);
+    return guard(run, file).pipe(
+      Effect.andThen(fileSystem.readFileString(file)),
+      Effect.map((text) => {
+        const decoded = decodeResultErrors(text);
+        return decoded._tag === "Some" ? decoded.value : null;
+      }),
+      Effect.orElseSucceed(() => null),
+    );
+  };
+
   const appendStepUnlocked = Effect.fnUntraced(
     function* (threadId: ThreadId, step: QaReplayStep) {
       const open = findOpen(yield* load(threadId));
@@ -504,9 +635,7 @@ const make = Effect.gen(function* () {
     replayVisual?: QaReplayVisual,
   ) {
     // Without the passwords the evidence could save one, so a failed read saves nothing.
-    const secrets = yield* threadProvidedSecretsInOrder(threads, threadId).pipe(
-      Effect.mapError(failure("Could not read the test's thread.")),
-    );
+    const secrets = yield* secretsFor(threadId);
     const { input, page, checks } = scrubEvidence(given, captured, givenChecks, secrets);
     const open = findOpen(yield* load(threadId));
     const replaying = replayStepCount !== undefined;
@@ -527,7 +656,16 @@ const make = Effect.gen(function* () {
     const screenshotPath = png === null ? null : path.join(evidenceDir, `${stem}.png`);
     const consoleEntries = sanitizeConsoleEntries(page.consoleEntries);
     const networkEntries = sanitizeNetworkEntries(page.networkEntries);
+    // A replay's capture is already cleaned of the values it typed, so its log is not used.
+    if (!replaying) yield* flushErrors(threadId);
+    const lastVerdictSeq = Math.max(0, ...run.scenarios.map((scenario) => scenario.errorSeq));
+    const errorSeq = replaying
+      ? 0
+      : (yield* errorLogState(run).pipe(
+          Effect.mapError(failure("Could not read the browser's errors.")),
+        )).seq;
     const consolePath = path.join(evidenceDir, `${stem}.console.json`);
+    const errorsPath = path.join(evidenceDir, `${stem}.errors.json`);
     const networkPath = path.join(evidenceDir, `${stem}.network.json`);
     const visualFile = (kind: string) => path.join(evidenceDir, `${stem}.${kind}.png`);
     const visual: QaVisualResult | null =
@@ -540,6 +678,21 @@ const make = Effect.gen(function* () {
             capturePath: visualFile("capture"),
             diffPath: replayVisual.diffPng === null ? null : visualFile("diff"),
           };
+    const fromSnapshot = () => {
+      const found = snapshotErrors(consoleEntries, networkEntries, since);
+      return resultErrors(found.console, found.requests, 0);
+    };
+    // A browser that never reported an error is judged by the tab's own buffers.
+    const errors =
+      errorSeq === 0
+        ? fromSnapshot()
+        : logWindow(
+            yield* readErrorLog(run).pipe(
+              Effect.mapError(failure("Could not read the browser's errors.")),
+            ),
+            lastVerdictSeq,
+            errorSeq,
+          );
     yield* Effect.gen(function* () {
       for (const target of [
         screenshotPath,
@@ -548,6 +701,7 @@ const make = Effect.gen(function* () {
         visual?.diffPath,
         consolePath,
         networkPath,
+        errorsPath,
       ]) {
         if (target !== null && target !== undefined) yield* guard(run, target);
       }
@@ -561,6 +715,7 @@ const make = Effect.gen(function* () {
       }
       yield* fileSystem.writeFileString(consolePath, yield* encodeLogJson(consoleEntries));
       yield* fileSystem.writeFileString(networkPath, yield* encodeLogJson(networkEntries));
+      yield* fileSystem.writeFileString(errorsPath, `${encodeResultErrors(errors)}\n`);
     }).pipe(Effect.mapError(failure("Could not save the scenario's evidence.")));
     const recordedAt = yield* nowIso;
     const { verdict, downgradeReason } = resolveVerdict(input.verdict, screenshotPath !== null);
@@ -595,7 +750,9 @@ const make = Effect.gen(function* () {
       screenshotPath,
       consolePath,
       networkPath,
-      ...summarizeLogs(consoleEntries, networkEntries, since),
+      errorsPath,
+      errorSeq,
+      ...summarizeErrors(errors),
       checks,
       stepCount: replayStepCount ?? (yield* stepCountOf(run)),
       visual,
@@ -668,8 +825,13 @@ const make = Effect.gen(function* () {
     projectId: ProjectId | null,
     kind: QaRun["kind"] = "exploratory",
   ) {
+    if (kind === "exploratory") yield* flushErrors(threadId);
     const open = findOpen(yield* load(threadId));
     if (!open || open.kind !== kind) return null;
+    if (kind === "regression") {
+      diagnostics.take(threadId);
+      replayEndedAt.set(threadId, yield* Clock.currentTimeMillis);
+    }
     stepCounts.delete(open.runId);
     const finishedAt = yield* nowIso;
     const reportMarkdownPath = path.join(open.dir, "report.md");
@@ -686,7 +848,10 @@ const make = Effect.gen(function* () {
       reportHtmlPath,
     };
     const screenshots = new Map<string, string>();
+    const errorsByResult = new Map<number, QaResultErrors>();
     for (const scenario of finished.scenarios) {
+      const errors = yield* readErrors(finished, scenario);
+      if (errors !== null) errorsByResult.set(scenario.index, errors);
       const images = [
         scenario.screenshotPath,
         scenario.visual?.baselinePath,
@@ -705,12 +870,19 @@ const make = Effect.gen(function* () {
     yield* guard(finished, reportMarkdownPath).pipe(
       Effect.andThen(guard(finished, reportHtmlPath)),
       Effect.andThen(
-        fileSystem.writeFileString(reportMarkdownPath, renderMarkdownReport(finished)),
+        fileSystem.writeFileString(
+          reportMarkdownPath,
+          renderMarkdownReport(finished, (index) => errorsByResult.get(index) ?? null),
+        ),
       ),
       Effect.andThen(
         fileSystem.writeFileString(
           reportHtmlPath,
-          renderHtmlReport(finished, (screenshotPath) => screenshots.get(screenshotPath) ?? null),
+          renderHtmlReport(
+            finished,
+            (screenshotPath) => screenshots.get(screenshotPath) ?? null,
+            (index) => errorsByResult.get(index) ?? null,
+          ),
         ),
       ),
       Effect.mapError(failure("Could not write the QA report.")),
@@ -739,9 +911,30 @@ const make = Effect.gen(function* () {
     return yield* lock.withPermit(load(threadId));
   });
 
+  // Saves errors as they arrive, so a crash or a closed tab loses little.
+  const arrivals = yield* diagnostics.arrivals;
+  yield* PubSub.take(arrivals).pipe(
+    Effect.flatMap((threadId) => lock.withPermit(flushErrors(threadId))),
+    Effect.forever,
+    Effect.forkScoped,
+  );
+
   return QaRuns.of({
+    rememberSecret: Effect.fn("QaRuns.rememberSecret")(function (threadId, value) {
+      return Effect.sync(() => {
+        typedSecrets.set(threadId, (typedSecrets.get(threadId) ?? new Set()).add(value));
+      });
+    }),
+    secretsFor: Effect.fn("QaRuns.secretsFor")(function* (threadId) {
+      return yield* secretsFor(threadId);
+    }),
+    readErrors: Effect.fn("QaRuns.readErrors")(function* (run, scenario) {
+      return yield* readErrors(run, scenario);
+    }),
     ensureRun: Effect.fn("QaRuns.ensureRun")(function* (threadId, input) {
-      return yield* lock.withPermit(ensureRunUnlocked(threadId, input.site));
+      return yield* lock.withPermit(
+        ensureRunUnlocked(threadId, input.site).pipe(Effect.tap(() => flushErrors(threadId))),
+      );
     }),
     openRun: Effect.fn("QaRuns.openRun")(function* (threadId) {
       return findOpen(yield* lock.withPermit(load(threadId))) ?? null;

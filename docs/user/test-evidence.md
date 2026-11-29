@@ -41,9 +41,16 @@ your edits don't change the saved results. When the result has a screenshot, **D
 the edited report and the screenshot together. It does not include logs or video. Attach the files to
 your issue yourself. The recorded steps include only the agent's successful browser actions.
 
+## Errors
+
+Each result keeps the console errors and failed requests seen since the previous result, the newest
+50 of each, and says how many it left out. That timing does not show they caused the result. The
+reports list them with their times.
+
 ## Private data
 
-Exploro removes passwords you typed in chat and secrets in web addresses before it saves results,
-logs and reports. It recognizes a password written like "the password is …", so it can miss others,
-including values typed on the secure card that the agent repeats. It does not cover screenshots,
-video or runs saved earlier. Check what you share.
+Exploro removes passwords you typed in chat, values you typed on the secure card, and secrets in web
+addresses before it saves results, error lists and reports. It recognizes a chat password written
+like "the password is …", so it can miss others. It keeps secure-card values only in memory, so after
+a server restart it no longer recognizes earlier ones. It does not cover screenshots, video or runs
+saved earlier. Check what you share.

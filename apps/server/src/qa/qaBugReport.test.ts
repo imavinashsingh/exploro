@@ -18,6 +18,8 @@ const scenario = (overrides: Partial<QaScenario> = {}): QaScenario => ({
   screenshotPath: "C:\\Users\\me\\qa-runs\\run\\evidence\\01-coupon.png",
   consolePath: null,
   networkPath: null,
+  errorsPath: null,
+  errorSeq: 0,
   consoleErrorCount: 0,
   failedRequestCount: 12,
   consoleErrors: [],

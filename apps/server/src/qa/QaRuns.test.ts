@@ -13,6 +13,7 @@ import * as Path from "effect/Path";
 
 import * as ServerConfig from "../config.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as PreviewDiagnostics from "../preview/PreviewDiagnostics.ts";
 import { QA_MAX_SCREENSHOT_BYTES } from "./qaEvidence.ts";
 import * as QaFolders from "./QaFolders.ts";
 import * as QaRuns from "./QaRuns.ts";
@@ -57,16 +58,23 @@ const userSaid = (text: string) =>
   });
 
 let randomSeed = 0;
+type QaRunsTestServices =
+  | QaRuns.QaRuns
+  | PreviewDiagnostics.PreviewDiagnostics
+  | FileSystem.FileSystem
+  | Path.Path;
+
 /** One server start over `baseDir`. */
 const startServer = <A, E>(
   baseDir: string,
   projectRoot: string | null,
-  body: Effect.Effect<A, E, QaRuns.QaRuns | FileSystem.FileSystem | Path.Path>,
+  body: Effect.Effect<A, E, QaRunsTestServices>,
   threadTitle?: string,
 ) =>
   body.pipe(
     Effect.provide(
       QaRuns.layer.pipe(
+        Layer.provideMerge(PreviewDiagnostics.layer),
         Layer.provide(foldersAt(projectRoot, threadTitle)),
         Layer.provide(userSaid("Sign in as ada. The password is s3cret_pw!")),
         Layer.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
@@ -85,9 +93,8 @@ const tempDir = (name: string) =>
     fs.makeTempDirectoryScoped({ prefix: `exploro-qa-${name}-` }),
   );
 
-const withQaRuns = <A, E>(
-  body: Effect.Effect<A, E, QaRuns.QaRuns | FileSystem.FileSystem | Path.Path>,
-) => Effect.flatMap(tempDir("runs"), (baseDir) => startServer(baseDir, null, body));
+const withQaRuns = <A, E>(body: Effect.Effect<A, E, QaRunsTestServices>) =>
+  Effect.flatMap(tempDir("runs"), (baseDir) => startServer(baseDir, null, body));
 
 const loginPasses = { scenario: "Login", verdict: "PASS", note: "ok" } as const;
 const recordAndFinish = Effect.gen(function* () {
@@ -145,7 +152,7 @@ it.layer(NodeServices.layer)("QaRuns", (it) => {
         for (const report of [html, markdown]) {
           assert.include(report, "Recorded at");
           assert.include(report, "500 POST https://shop.test/api/login?session=REDACTED");
-          assert.include(report, "1 of 1 shown");
+          assert.include(report, "Errors are those since the previous result.");
         }
       }),
     ),
@@ -209,6 +216,68 @@ it.layer(NodeServices.layer)("QaRuns", (it) => {
           assert.notInclude(text, "tok123", file);
         }
         assert.notInclude(scenario.screenshotPath!, "s3cret");
+      }),
+    ),
+  );
+
+  // The tab's own buffers keep 200 entries, successful requests included.
+  it.effect("keeps errors the tab no longer holds, for the verdict after them only", () =>
+    withQaRuns(
+      Effect.gen(function* () {
+        const qaRuns = yield* QaRuns.QaRuns;
+        const diagnostics = yield* PreviewDiagnostics.PreviewDiagnostics;
+        const fs = yield* FileSystem.FileSystem;
+        const cleanPage = page({ consoleEntries: [], networkEntries: [] });
+        const timestamp = "1970-01-01T00:00:00.000Z";
+        const request = (index: number) =>
+          diagnostics.report(threadId, {
+            kind: "request",
+            timestamp,
+            method: "GET",
+            url: `https://shop.test/api/item/${index}?token=tok123`,
+            status: 500,
+          });
+        yield* qaRuns.ensureRun(threadId, { site: "https://shop.test/" });
+        for (let index = 1; index <= 60; index += 1) request(index);
+        diagnostics.report(threadId, { kind: "console", timestamp, text: "boom s3cret_pw!" });
+        const first = yield* qaRuns.recordEvidence(threadId, loginPasses, cleanPage);
+        assert.strictEqual(first.failedRequestCount, 60);
+        assert.strictEqual(first.consoleErrorCount, 1);
+        const saved = yield* fs.readFileString(first.errorsPath!);
+        assert.notInclude(saved, "tok123");
+        assert.notInclude(saved, "s3cret");
+        const kept = JSON.parse(saved);
+        assert.strictEqual(kept.requests.length, 50);
+        assert.include(kept.requests[0].url, "/item/11?");
+        assert.include(kept.requests.at(-1).url, "/item/60?");
+        assert.strictEqual(kept.requestsLeftOut, 10);
+        assert.include(first.failedRequests.at(-1)!.url, "/item/60?");
+
+        request(61);
+        const second = yield* qaRuns.recordEvidence(threadId, loginPasses, cleanPage);
+        assert.strictEqual(second.failedRequestCount, 1);
+        assert.strictEqual(second.consoleErrorCount, 0);
+        const finished = (yield* qaRuns.finishRun(threadId, { projectId: null }))!;
+        const html = yield* fs.readFileString(finished.reportHtmlPath!);
+        assert.include(html, "/item/11?");
+        assert.include(html, "10 earlier");
+      }),
+    ),
+  );
+
+  it.effect("cleans a value typed through the secure card from what it saves", () =>
+    withQaRuns(
+      Effect.gen(function* () {
+        const qaRuns = yield* QaRuns.QaRuns;
+        yield* qaRuns.rememberSecret(threadId, "card-value-99");
+        const scenario = yield* qaRuns.recordEvidence(
+          threadId,
+          { ...loginPasses, note: "Typed card-value-99" },
+          page({ title: "card-value-99" }),
+        );
+        assert.strictEqual(scenario.note, "Typed [hidden]");
+        assert.strictEqual(scenario.pageTitle, "[hidden]");
+        assert.include(yield* qaRuns.secretsFor(threadId), "card-value-99");
       }),
     ),
   );

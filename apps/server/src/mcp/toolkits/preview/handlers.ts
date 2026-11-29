@@ -159,6 +159,8 @@ const withSecretText = Effect.fn("PreviewToolkit.withSecretText")(function* (
   const { value, remember } = yield* (yield* SecretRequests.SecretRequests)
     .consumeDetailed({ ref: secretRef, projectId: thread.projectId })
     .pipe(Effect.mapError((error) => invalidAct(error.message)));
+  // Before typing, so nothing the page echoes back is saved.
+  yield* (yield* QaRecorder.QaRecorder).rememberSecret(scope.thread.threadId, value);
   return {
     input: { ...rest, text: value },
     typedSecret: { projectId: thread.projectId, value, remember },
