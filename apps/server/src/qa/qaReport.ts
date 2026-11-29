@@ -216,6 +216,49 @@ ${start === null ? "" : `<p>Starting page: ${escapeHtml(start)}</p>`}
 <ol>${items.join("")}</ol>`;
 }
 
+/** What the run changed in the project's notes, with old and new text. */
+function noteLines(run: QaRun): Array<string> {
+  const notes = run.notes;
+  if (notes === null) return [];
+  const described = notes.changes.map((change) => {
+    const label = {
+      added: "Added",
+      changed: "Changed",
+      removed: "Removed",
+      confirmed: "Confirmed",
+    }[change.kind];
+    const text =
+      change.kind === "changed"
+        ? `${change.before} → ${change.after}`
+        : (change.after ?? change.before);
+    return `${label} ${change.id}: ${text}`;
+  });
+  return [
+    ...(notes.submitted
+      ? described.length === 0
+        ? ["No notes changed."]
+        : described
+      : ["The agent did not submit what it learned, so nothing was saved from this run."]),
+    ...notes.refused.map((reason) => `Not saved. ${reason}`),
+    ...notes.changedOutside.map(
+      (when) =>
+        `The notes file was changed outside Exploro ${when === "before" ? "before" : "during"} the run.`,
+    ),
+  ];
+}
+
+const markdownNotes = (run: QaRun) => {
+  const lines = noteLines(run);
+  return lines.length === 0 ? [] : ["## App notes", "", ...lines.map((line) => `- ${line}`), ""];
+};
+
+const htmlNotes = (run: QaRun) => {
+  const lines = noteLines(run);
+  return lines.length === 0
+    ? ""
+    : `<h2>App notes</h2><ul>${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`;
+};
+
 export function renderMarkdownReport(
   run: QaRun,
   errorsFor: (index: number) => QaResultErrors | null = () => null,
@@ -247,6 +290,7 @@ export function renderMarkdownReport(
     "",
     ...markdownActions(run, actions),
     ...markdownTakeovers(run, takeovers),
+    ...markdownNotes(run),
   ].join("\n");
 }
 
@@ -371,6 +415,7 @@ ${
 <p class="note">${ERRORS_NOTE}</p>
 ${htmlActions(run, actions, imageBase64)}
 ${htmlTakeovers(run, takeovers)}
+${htmlNotes(run)}
 </body></html>
 `;
 }

@@ -93,11 +93,14 @@ export const layer = McpToolAccess.toLayer(QaToolkit, {
       return { runId: run.runId, started };
     }),
   ),
-  qa_report_finish: McpToolAccess.actsAsCaller(() =>
+  qa_report_finish: McpToolAccess.actsAsCaller(({ learned }) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.requireThreadMcpCapability("preview");
       const recorder = yield* QaRecorder.QaRecorder;
-      return { run: yield* recorder.finish(scope.thread.threadId) };
+      const run = yield* recorder.finish(scope.thread.threadId);
+      // After finishing, so the report lists the changes; this also covers a later correction.
+      const notes = yield* (yield* QaRuns.QaRuns).learn(scope.thread.threadId, learned);
+      return { run, notes };
     }),
   ),
 });

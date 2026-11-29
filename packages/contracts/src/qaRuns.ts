@@ -30,6 +30,44 @@ export function qaSiteOrigin(url: string): string | null {
 
 const QaText = (max: number) => Schema.String.check(Schema.isMaxLength(max));
 
+export const QaNoteSection = Schema.Literals(["about", "routes", "workflows", "quirks"]);
+export type QaNoteSection = typeof QaNoteSection.Type;
+
+/** One thing a run learned about the app, for later runs. */
+export const QaLearned = Schema.Struct({
+  op: Schema.Literals(["add", "update", "remove", "confirm"]),
+  /** The note to update, remove or confirm. */
+  id: Schema.optional(Schema.String.check(Schema.isMaxLength(40))),
+  /** Required to add. */
+  section: Schema.optional(QaNoteSection),
+  /** What a later run should know or do differently. */
+  text: Schema.optional(Schema.String.check(Schema.isMaxLength(300))),
+  /** The page's address, when the note is about one. */
+  page: Schema.optional(Schema.String.check(Schema.isMaxLength(500))),
+  /** The user told you this; you did not observe it. */
+  userSaid: Schema.optional(Schema.Boolean),
+});
+export type QaLearned = typeof QaLearned.Type;
+
+export const QaNoteChange = Schema.Struct({
+  kind: Schema.Literals(["added", "changed", "removed", "confirmed"]),
+  id: Schema.String,
+  before: Schema.NullOr(Schema.String),
+  after: Schema.NullOr(Schema.String),
+});
+export type QaNoteChange = typeof QaNoteChange.Type;
+
+/** What happened to the project's app notes during a run. */
+export const QaRunNotes = Schema.Struct({
+  /** Whether the agent said what it learned, even if that was nothing. */
+  submitted: Schema.Boolean,
+  changes: Schema.Array(QaNoteChange),
+  refused: Schema.Array(Schema.String),
+  /** When the notes file was found changed by something other than Exploro. */
+  changedOutside: Schema.Array(Schema.Literals(["before", "during"])),
+});
+export type QaRunNotes = typeof QaRunNotes.Type;
+
 /** What the agent reports for one scenario; the server adds the evidence. */
 export const QaEvidenceRecordInput = Schema.Struct({
   scenario: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
@@ -228,6 +266,8 @@ export const QaRun = Schema.Struct({
   finishedAt: Schema.NullOr(Schema.String),
   dir: Schema.String,
   scenarios: Schema.Array(QaScenario),
+  /** Null for runs without project notes. */
+  notes: Schema.NullOr(QaRunNotes).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   takeovers: Schema.Array(QaTakeover).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   recordingStartedAt: Schema.NullOr(Schema.String),
   video: Schema.NullOr(QaRunVideo),

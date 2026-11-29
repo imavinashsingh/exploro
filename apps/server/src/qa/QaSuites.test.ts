@@ -178,6 +178,7 @@ const layer = (options: {
           stepPerformed: () => Effect.void,
           rememberSecret: () => Effect.void,
           actionPerformed: () => Effect.void,
+          notesFor: () => Effect.succeed(null),
           startRun: () => Effect.die("Replays do not start retest runs."),
           finish: (id, kind = "exploratory") => runs.finishRun(id, { projectId: null, kind }),
         });

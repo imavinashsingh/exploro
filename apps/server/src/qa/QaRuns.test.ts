@@ -412,6 +412,55 @@ it.layer(NodeServices.layer)("QaRuns", (it) => {
     ),
   );
 
+  it.effect("saves what runs learned in the project and gives it to the next thread", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* tempDir("runs");
+      const project = yield* tempDir("project");
+      const file = path.join(project, "qa-runs", "app-notes.md");
+      const next = ThreadId.make("thread-qa-2");
+      yield* startServer(
+        baseDir,
+        project,
+        Effect.gen(function* () {
+          const qaRuns = yield* QaRuns.QaRuns;
+          assert.isNull(yield* qaRuns.notesFor(threadId, "https://shop.test/login"));
+          yield* qaRuns.recordEvidence(threadId, loginPasses, page());
+          const unsaved = (yield* qaRuns.finishRun(threadId, { projectId: null }))!;
+          assert.include(
+            yield* fs.readFileString(unsaved.reportMarkdownPath!),
+            "did not submit what it learned",
+          );
+
+          const result = yield* qaRuns.learn(threadId, [
+            { op: "add", section: "routes", text: "Login is behind the account menu" },
+            { op: "add", section: "quirks", text: "The password is s3cret_pw!" },
+          ]);
+          assert.strictEqual(result.changes.length, 1);
+          assert.strictEqual(result.refused.length, 1);
+          const [run] = yield* qaRuns.list(threadId);
+          const report = yield* fs.readFileString(run!.reportMarkdownPath!);
+          assert.include(report, "Added");
+          assert.include(report, "Login is behind the account menu");
+          assert.notInclude(report + (yield* fs.readFileString(file)), "s3cret");
+
+          const delivered = yield* qaRuns.notesFor(next, "https://shop.test/");
+          assert.include(delivered, "https://shop.test (the site now open)");
+          assert.include(delivered, "Login is behind the account menu");
+
+          // An edit Exploro did not make is reported, and its secrets are not delivered.
+          yield* fs.writeFileString(file, `${yield* fs.readFileString(file)}- Use s3cret_pw!\n`);
+          yield* qaRuns.recordEvidence(next, loginPasses, page());
+          assert.notInclude(yield* qaRuns.notesFor(next, null), "s3cret");
+          yield* qaRuns.learn(next, []);
+          const [second] = yield* qaRuns.list(next);
+          assert.deepStrictEqual(second!.notes?.changedOutside, ["before"]);
+        }),
+      );
+    }),
+  );
+
   it.effect("cleans a value typed through the secure card from what it saves", () =>
     withQaRuns(
       Effect.gen(function* () {

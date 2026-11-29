@@ -6,6 +6,9 @@ import {
   type PreviewAutomationNetworkEntry,
   type QaCheck,
   type QaDataRow,
+  type QaLearned,
+  qaSiteOrigin,
+  type QaRunNotes,
   type QaVisualResult,
   type QaEvidenceRecordInput,
   QaReplayStep,
@@ -36,6 +39,13 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as PreviewDiagnostics from "../preview/PreviewDiagnostics.ts";
 import { allSteps, type QaIssue, renderGithubIssue, renderJiraIssue } from "./qaIssueText.ts";
 import { zipStore } from "./qaZip.ts";
+import {
+  applyLearned,
+  deliveredNotes,
+  parseNotes,
+  QA_NOTES_FILE,
+  renderNotes,
+} from "./qaNotes.logic.ts";
 import {
   decodeActionEntry,
   encodeActionEntry,
@@ -106,6 +116,16 @@ export class QaRuns extends Context.Service<
       action: Omit<QaActionEntry, "screenshot"> & { readonly png: Uint8Array | null },
     ) => Effect.Effect<void, QaRunError>;
     readonly readActions: (run: QaRun) => Effect.Effect<ReadonlyArray<QaActionEntry>, QaRunError>;
+    /**
+     * Saves what a run learned into the project's notes and lists the changes in the latest run's
+     * report, also after it finished. Threads without a project save nothing.
+     */
+    readonly learn: (
+      threadId: ThreadId,
+      learned: ReadonlyArray<QaLearned>,
+    ) => Effect.Effect<Pick<QaRunNotes, "changes" | "refused">, QaRunError>;
+    /** The project's notes as the agent reads them, for the page it opened; null with none. */
+    readonly notesFor: (threadId: ThreadId, pageUrl: string | null) => Effect.Effect<string | null>;
     /** Keeps a value typed through the secure card in memory, so nothing saves it. */
     readonly rememberSecret: (threadId: ThreadId, value: string) => Effect.Effect<void>;
     /** The thread's passwords: those typed in chat and on the secure card since start. */
@@ -490,7 +510,7 @@ const make = Effect.gen(function* () {
     const startedAt = yield* nowIso;
     const unique = (yield* random.uuidV4()).slice(0, 6);
     const runId = `${startedAt.replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z")}-${unique}`;
-    return yield* save({
+    const created: QaRun = {
       runId,
       threadId,
       ...origin,
@@ -500,13 +520,18 @@ const make = Effect.gen(function* () {
       finishedAt: null,
       dir: yield* claimRunDir(threadId, runId, Date.parse(startedAt)),
       scenarios: [],
+      notes: null,
       takeovers: [],
       recordingStartedAt: null,
       video: null,
       videoUnavailableReason: null,
       reportMarkdownPath: null,
       reportHtmlPath: null,
-    });
+    };
+    // A replay neither reads nor writes notes.
+    return yield* save(
+      origin.kind === "exploratory" ? yield* checkNotes(created, "before") : created,
+    );
   });
 
   const updateOpenUnlocked = Effect.fnUntraced(function* (
@@ -780,6 +805,115 @@ const make = Effect.gen(function* () {
     );
   });
 
+  // The last notes Exploro wrote, kept outside the project to tell other changes apart.
+  const writtenNotesPath = (projectId: ProjectId) =>
+    path.join(config.stateDir, "qa-notes", `${qaThreadFolder(projectId as never)}.md`);
+
+  const readText = (file: string) =>
+    fileSystem.readFileString(file).pipe(
+      Effect.catchIf(
+        (error) => error.reason._tag === "NotFound",
+        () => Effect.succeed(null),
+      ),
+    );
+
+  /** The thread's project notes, and whether something else changed them. */
+  const readNotes = Effect.fnUntraced(function* (threadId: ThreadId) {
+    const project = yield* folders.forThread(threadId);
+    if (project === null) return null;
+    const file = path.join(project.root, QaFolders.QA_PROJECT_DIR, QA_NOTES_FILE);
+    yield* platform(QaFolders.checkInside(project.root, file));
+    const text = yield* readText(file);
+    const written = yield* readText(writtenNotesPath(project.projectId));
+    return { project, file, text, changedOutside: text !== written };
+  });
+
+  const noRunNotes: QaRunNotes = {
+    submitted: false,
+    changes: [],
+    refused: [],
+    changedOutside: [],
+  };
+  const noteOutsideChange = (run: QaRun, when: "before" | "during"): QaRun => {
+    const notes = run.notes ?? noRunNotes;
+    return notes.changedOutside.includes(when)
+      ? { ...run, notes }
+      : { ...run, notes: { ...notes, changedOutside: [...notes.changedOutside, when] } };
+  };
+
+  /** Marks a run whose notes were changed by something else; without a project, nothing. */
+  const checkNotes = (run: QaRun, when: "before" | "during") =>
+    readNotes(run.threadId).pipe(
+      Effect.map((found) =>
+        found === null
+          ? run
+          : found.changedOutside
+            ? noteOutsideChange(run, when)
+            : { ...run, notes: run.notes ?? noRunNotes },
+      ),
+      Effect.orElseSucceed(() => run),
+    );
+
+  const learnUnlocked = Effect.fnUntraced(
+    function* (threadId: ThreadId, learned: ReadonlyArray<QaLearned>) {
+      const found = yield* readNotes(threadId);
+      if (found === null)
+        return {
+          changes: [],
+          refused:
+            learned.length === 0
+              ? []
+              : ["This thread has no project, so there is nowhere to keep notes."],
+        };
+      const scrub = scrubber(yield* secretsFor(threadId));
+      const run = (yield* load(threadId)).find((candidate) => candidate.kind === "exploratory");
+      const observed =
+        run?.scenarios.some(
+          (scenario) => scenario.verdict === "PASS" || scenario.verdict === "FAIL",
+        ) === true;
+      const today = (yield* nowIso).slice(0, 10);
+      const ids: Array<string> = [];
+      for (let count = 0; count < learned.length; count += 1)
+        ids.push(`n-${(yield* random.uuidV4()).slice(0, 8)}`);
+      const result = applyLearned(parseNotes(found.text ?? ""), learned, {
+        today,
+        observedRunId: observed ? run.runId : null,
+        site: run?.site ? qaSiteOrigin(run.site) : null,
+        scrub,
+        newId: () => ids.shift()!,
+      });
+      if (result.changes.length > 0) {
+        yield* platform(QaFolders.ensureQaRoot(found.project.root));
+        yield* platform(QaFolders.checkInside(found.project.root, found.file));
+        const contents = renderNotes(result.notes);
+        for (const target of [found.file, writtenNotesPath(found.project.projectId)]) {
+          yield* fileSystem.makeDirectory(path.dirname(target), { recursive: true });
+          yield* platform(writeFileStringAtomically({ filePath: target, contents }));
+        }
+      }
+      if (run !== undefined) {
+        // A change made outside Exploro while this run was open must not be hidden by this save.
+        const checked =
+          found.changedOutside && run.notes?.changedOutside.includes("before") !== true
+            ? noteOutsideChange(run, "during")
+            : run;
+        const previous = checked.notes ?? noRunNotes;
+        const updated: QaRun = {
+          ...checked,
+          notes: {
+            ...previous,
+            submitted: true,
+            changes: [...previous.changes, ...result.changes],
+            refused: [...previous.refused, ...result.refused],
+          },
+        };
+        yield* save(updated.finishedAt === null ? updated : yield* writeReports(updated));
+      }
+      return { changes: result.changes, refused: result.refused };
+    },
+    Effect.mapError(failure("Could not save the app notes.")),
+  );
+
   const appendStepUnlocked = Effect.fnUntraced(
     function* (threadId: ThreadId, step: QaReplayStep) {
       const open = findOpen(yield* load(threadId));
@@ -1026,7 +1160,7 @@ const make = Effect.gen(function* () {
     const reportMarkdownPath = path.join(open.dir, "report.md");
     const reportHtmlPath = path.join(open.dir, "report.html");
     const finished: QaRun = {
-      ...open,
+      ...(kind === "exploratory" ? yield* checkNotes(open, "during") : open),
       projectId,
       finishedAt,
       videoUnavailableReason:
@@ -1264,6 +1398,27 @@ const make = Effect.gen(function* () {
     }),
     readActions: Effect.fn("QaRuns.readActions")(function* (run) {
       return yield* readActions(run);
+    }),
+    learn: Effect.fn("QaRuns.learn")(function* (threadId, learned) {
+      return yield* lock.withPermit(learnUnlocked(threadId, learned));
+    }),
+    notesFor: Effect.fn("QaRuns.notesFor")(function* (threadId, pageUrl) {
+      return yield* lock.withPermit(
+        Effect.gen(function* () {
+          const found = yield* readNotes(threadId);
+          if (found === null || found.text === null) return null;
+          const secrets = yield* secretsFor(threadId);
+          return deliveredNotes(
+            parseNotes(found.text),
+            pageUrl === null ? null : qaSiteOrigin(pageUrl),
+            scrubber(secrets),
+          );
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("QA app notes were not delivered", { error }).pipe(Effect.as(null)),
+          ),
+        ),
+      );
     }),
     rememberSecret: Effect.fn("QaRuns.rememberSecret")(function (threadId, value) {
       return Effect.sync(() => {

@@ -61,6 +61,8 @@ export class QaRecorder extends Context.Service<
         readonly tabId: PreviewTabId | undefined;
       },
     ) => Effect.Effect<void>;
+    /** The project's app notes for the page the agent opened; null with none. */
+    readonly notesFor: (threadId: ThreadId, pageUrl: string | null) => Effect.Effect<string | null>;
     /** Keeps a secure-card value out of everything the thread's runs save. */
     readonly rememberSecret: (threadId: ThreadId, value: string) => Effect.Effect<void>;
     /** Logs a step the agent took, with the user's passwords written as placeholders. */
@@ -255,6 +257,7 @@ const make = Effect.gen(function* () {
     startRun,
     finish,
     actionPerformed,
+    notesFor: qaRuns.notesFor,
     rememberSecret: qaRuns.rememberSecret,
   });
 });

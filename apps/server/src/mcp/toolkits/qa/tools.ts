@@ -3,6 +3,8 @@ import {
   PreviewAutomationError,
   PreviewTabId,
   QaEvidenceRecordInput,
+  QaLearned,
+  QaNoteChange,
   QaRun,
   QaRunError,
   QaRunId,
@@ -64,8 +66,17 @@ const QaRunStartTool = Tool.make("qa_run_start", {
 
 const QaReportFinishTool = Tool.make("qa_report_finish", {
   description:
-    "Finish this QA run: stop its video and write report.md and report.html to the run folder. Call it once after your last verdict. The run also finishes on its own when your turn ends.",
-  success: Schema.Struct({ run: Schema.NullOr(QaRun) }),
+    "Finish this QA run: stop its video and write report.md and report.html to the run folder. Call it once after your last verdict. The run also finishes on its own when your turn ends, but then nothing is learned. `learned` saves routes, workflows, quirks and facts about the app for later runs. Use an empty list when there is nothing reusable. Never put verdicts, passwords or sign-in steps in it. Call again after the run finished to save a later correction.",
+  parameters: Schema.Struct({
+    learned: Schema.Array(QaLearned).check(Schema.isMaxLength(30)),
+  }),
+  success: Schema.Struct({
+    run: Schema.NullOr(QaRun),
+    notes: Schema.Struct({
+      changes: Schema.Array(QaNoteChange),
+      refused: Schema.Array(Schema.String),
+    }),
+  }),
   failure,
   dependencies,
 })

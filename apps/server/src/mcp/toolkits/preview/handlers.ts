@@ -313,7 +313,12 @@ const handlers = {
       const startUrl = (target === undefined ? url : undefined) ?? result.url;
       if (startUrl !== null && /^https?:\/\//i.test(startUrl))
         yield* logStep({ kind: "navigate", url: startUrl });
-      return result;
+      // Sent with every open, so the notes come back after a long thread is compacted.
+      const appNotes = yield* (yield* QaRecorder.QaRecorder).notesFor(
+        scope.thread.threadId,
+        result.url,
+      );
+      return appNotes === null ? result : { ...result, appNotes };
     }),
   ),
   preview_navigate: McpToolAccess.actsAsCaller((input) =>

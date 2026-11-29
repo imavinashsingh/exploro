@@ -117,6 +117,7 @@ const layerTest = McpHttpServer.layerPreviewToolkit.pipe(
         browserOpened: () => Effect.void,
         stepPerformed: () => Effect.void,
         actionPerformed: () => Effect.void,
+        notesFor: () => Effect.succeed(null),
       }),
     ),
   ),
