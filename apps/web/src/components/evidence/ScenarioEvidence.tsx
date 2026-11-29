@@ -14,7 +14,7 @@ import { useAssetUrlState } from "../../assets/assetUrls";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { formatVideoOffset } from "../chat/threadDetailsTestRun.logic";
+import { formatVideoOffset, recordedAtLabel } from "../chat/threadDetailsTestRun.logic";
 import { Button } from "../ui/button";
 
 function EvidenceImage(props: {
@@ -235,6 +235,11 @@ export function ScenarioEvidence(props: {
               <T>Captured by Exploro</T>
               {scenario.pageUrl ? ` · ${scenario.pageUrl}` : null}
             </Source>
+            <p className="m-0 text-2xs text-muted-foreground">
+              <T>
+                Recorded at <Var>{recordedAtLabel(scenario.recordedAt)}</Var>
+              </T>
+            </p>
           </div>
           {/* The video is mounted only on request, so opening a result loads none. */}
           {video && scenario.videoOffsetMs !== null ? (

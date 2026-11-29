@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
 import * as ServerConfig from "../config.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { QA_MAX_SCREENSHOT_BYTES } from "./qaEvidence.ts";
 import * as QaFolders from "./QaFolders.ts";
 import * as QaRuns from "./QaRuns.ts";
@@ -51,6 +52,11 @@ const foldersAt = (root: string | null) => {
   );
 };
 
+const userSaid = (text: string) =>
+  Layer.mock(ThreadManagementService.ThreadManagementService)({
+    getThreadRecords: () => Effect.succeed({ messages: [{ text }] } as never),
+  });
+
 let randomSeed = 0;
 /** One server start over `baseDir`. */
 const startServer = <A, E>(
@@ -62,6 +68,7 @@ const startServer = <A, E>(
     Effect.provide(
       QaRuns.layer.pipe(
         Layer.provide(foldersAt(projectRoot)),
+        Layer.provide(userSaid("Sign in as ada. The password is s3cret_pw!")),
         Layer.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
         Layer.provide(
           Layer.succeed(
@@ -135,6 +142,73 @@ it.layer(NodeServices.layer)("QaRuns", (it) => {
         assert.notMatch(html, /(?:src|href)="(?:https?:)?\/\//);
         const markdown = yield* fs.readFileString(finished!.reportMarkdownPath!);
         assert.include(markdown, "FAIL 1");
+        for (const report of [html, markdown]) {
+          assert.include(report, "Recorded at");
+          assert.include(report, "500 POST https://shop.test/api/login?session=REDACTED");
+          assert.include(report, "1 of 1 shown");
+        }
+      }),
+    ),
+  );
+
+  it.effect("keeps chat passwords and secrets in addresses out of everything it saves", () =>
+    withQaRuns(
+      Effect.gen(function* () {
+        const qaRuns = yield* QaRuns.QaRuns;
+        const fs = yield* FileSystem.FileSystem;
+        const leak = "s3cret_pw!";
+        const scenario = yield* qaRuns.recordEvidence(
+          threadId,
+          {
+            scenario: `Login with ${leak}`,
+            verdict: "FAIL",
+            note: `Typed ${leak} at https://shop.test/reset?token=tok123`,
+            expected: `${leak} is accepted`,
+            actual: `${leak} is rejected`,
+            steps: [`Type ${leak}`],
+          },
+          page({
+            url: `https://shop.test/login?pw=${encodeURIComponent(leak)}&token=tok123`,
+            title: `Login ${leak}`,
+            consoleEntries: [
+              {
+                level: "error",
+                text: `bad password ${leak}`,
+                source: `app.js?${leak}`,
+                timestamp: "t",
+              },
+            ],
+            networkEntries: [
+              {
+                url: `https://shop.test/api/users/${encodeURIComponent(leak)}`,
+                method: "GET",
+                status: 500,
+                failed: true,
+                errorText: `refused ${leak}`,
+                timestamp: "t",
+              },
+            ],
+          }),
+          [
+            { kind: "textVisible", text: `Welcome ${leak}` },
+            { kind: "textVisible", text: "Welcome back" },
+          ],
+        );
+        assert.deepStrictEqual(scenario.checks, [{ kind: "textVisible", text: "Welcome back" }]);
+        const finished = (yield* qaRuns.finishRun(threadId, { projectId: null }))!;
+        const saved = [
+          `${finished.dir}/run.json`,
+          finished.reportMarkdownPath!,
+          finished.reportHtmlPath!,
+          scenario.consolePath!,
+          scenario.networkPath!,
+        ];
+        for (const file of saved) {
+          const text = yield* fs.readFileString(file);
+          assert.notInclude(text, "s3cret", file);
+          assert.notInclude(text, "tok123", file);
+        }
+        assert.notInclude(scenario.screenshotPath!, "s3cret");
       }),
     ),
   );

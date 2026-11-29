@@ -35,6 +35,16 @@
     }
   ],
   "11411221df5d33b9": "Von Exploro erfasst",
+  "16b5f534d0d482ad": "ZIP konnte nicht erstellt werden. Versuche es erneut.",
+  "d6ab4a7f791b0918": "ZIP herunterladen",
+  "78d8d82685b5755d": [
+    "Erfasst am ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "c1b1029c8abd26cf": "Bericht des Agenten",
   "bb72ddb966a5d1f7": "Ergebnis der Wiedergabe",
   "7eb80946b0a44183": "Details zum Nachweis",

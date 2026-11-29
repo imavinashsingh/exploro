@@ -32,14 +32,18 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import { threadProvidedSecretsInOrder } from "./providedSecrets.ts";
 import {
   QA_MAX_SCENARIOS_PER_RUN,
   QA_MAX_SCREENSHOT_BYTES,
   qaThreadFolder,
+  redactUrlIfSecret,
   resolveVerdict,
   sanitizeConsoleEntries,
   sanitizeNetworkEntries,
   scenarioFileStem,
+  scrubEvidence,
   stepsFor,
   summarizeLogs,
 } from "./qaEvidence.ts";
@@ -196,6 +200,7 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
   const folders = yield* QaFolders.QaFolders;
+  const threads = yield* ThreadManagementService.ThreadManagementService;
   const changes = yield* PubSub.unbounded<ThreadId>();
   const lock = yield* Semaphore.make(1);
   const cache = new Map<ThreadId, ReadonlyArray<QaRun>>();
@@ -338,7 +343,8 @@ const make = Effect.gen(function* () {
 
   const findOpen = (runs: ReadonlyArray<QaRun>) => runs.find((run) => run.finishedAt === null);
 
-  const ensureRunUnlocked = Effect.fnUntraced(function* (threadId: ThreadId, site: string | null) {
+  const ensureRunUnlocked = Effect.fnUntraced(function* (threadId: ThreadId, url: string | null) {
+    const site = url === null ? null : redactUrlIfSecret(url);
     const open = findOpen(yield* load(threadId));
     if (open?.kind === "regression") return yield* new QaRunError({ message: REPLAY_RUNNING });
     if (open) return open.site === null && site !== null ? yield* save({ ...open, site }) : open;
@@ -475,12 +481,17 @@ const make = Effect.gen(function* () {
 
   const recordEvidenceUnlocked = Effect.fnUntraced(function* (
     threadId: ThreadId,
-    input: QaEvidenceRecordInput,
-    page: QaPageCapture,
-    checks: ReadonlyArray<QaCheck>,
+    given: QaEvidenceRecordInput,
+    captured: QaPageCapture,
+    givenChecks: ReadonlyArray<QaCheck>,
     replayStepCount?: number,
     replayVisual?: QaReplayVisual,
   ) {
+    // Without the passwords the evidence could save one, so a failed read saves nothing.
+    const secrets = yield* threadProvidedSecretsInOrder(threads, threadId).pipe(
+      Effect.mapError(failure("Could not read the test's thread.")),
+    );
+    const { input, page, checks } = scrubEvidence(given, captured, givenChecks, secrets);
     const open = findOpen(yield* load(threadId));
     const replaying = replayStepCount !== undefined;
     if (replaying && open?.kind !== "regression")

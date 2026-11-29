@@ -27,3 +27,11 @@ export function runStartedLabel(run: Pick<QaRun, "startedAt">): string {
     ? run.startedAt
     : started.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
+
+/** When a verdict was saved, to the second so it can be matched against server logs. */
+export function recordedAtLabel(recordedAt: string): string {
+  const recorded = new Date(recordedAt);
+  return Number.isNaN(recorded.getTime())
+    ? recordedAt
+    : recorded.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
+}

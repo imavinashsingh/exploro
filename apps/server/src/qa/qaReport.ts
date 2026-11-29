@@ -39,10 +39,25 @@ const visualImages = (visual: NonNullable<QaScenario["visual"]>) =>
     ["Difference", visual.diffPath],
   ].filter((image): image is [string, string] => image[1] !== null);
 
+const requestLines = (scenario: QaScenario) =>
+  scenario.failedRequests.map(
+    (request) =>
+      `${request.status ?? "ERR"} ${request.method} ${request.url}${
+        request.errorText ? ` (${request.errorText})` : ""
+      }`,
+  );
+
+/** Only the first few requests are kept with a verdict; the network log has them all. */
+const requestTotal = (scenario: QaScenario) =>
+  scenario.failedRequests.length === 0
+    ? String(scenario.failedRequestCount)
+    : `${scenario.failedRequestCount} (${scenario.failedRequests.length} of ${scenario.failedRequestCount} shown)`;
+
 function markdownScenario(scenario: QaScenario): string {
   const lines = [`### ${scenario.index + 1}. ${scenario.scenario}: ${scenario.verdict}`, ""];
   if (scenario.downgradeReason) lines.push(`> ${scenario.downgradeReason}`, "");
   lines.push(scenario.note, "");
+  lines.push(`- **Recorded at:** ${scenario.recordedAt}`);
   if (scenario.severity) lines.push(`- **Severity:** ${scenario.severity}`);
   if (scenario.expected) lines.push(`- **Expected:** ${scenario.expected}`);
   if (scenario.actual) lines.push(`- **Actual:** ${scenario.actual}`);
@@ -52,7 +67,8 @@ function markdownScenario(scenario: QaScenario): string {
   }
   lines.push(
     `- **Console errors:** ${scenario.consoleErrorCount}`,
-    `- **Failed requests:** ${scenario.failedRequestCount}`,
+    `- **Failed requests:** ${requestTotal(scenario)}`,
+    ...requestLines(scenario).map((line) => `  - \`${line}\``),
   );
   if (scenario.steps.length > 0) {
     lines.push("", "Steps:", "", ...scenario.steps.map((step, index) => `${index + 1}. ${step}`));
@@ -128,13 +144,15 @@ function htmlScenario(
         })
         .join("")}</div>`
     : "";
+  const requests = requestLines(scenario);
   const facts = [
+    ["Recorded at", scenario.recordedAt],
     scenario.severity ? ["Severity", scenario.severity] : null,
     scenario.expected ? ["Expected", scenario.expected] : null,
     scenario.actual ? ["Actual", scenario.actual] : null,
     scenario.pageUrl ? ["Page", scenario.pageUrl] : null,
     ["Console errors", String(scenario.consoleErrorCount)],
-    ["Failed requests", String(scenario.failedRequestCount)],
+    ["Failed requests", requestTotal(scenario)],
   ].filter((fact): fact is [string, string] => fact !== null);
   const video =
     hasVideo && scenario.videoOffsetMs !== null
@@ -146,6 +164,7 @@ ${scenario.downgradeReason ? `<p class="note">${escapeHtml(scenario.downgradeRea
 <p>${escapeHtml(scenario.note)}</p>
 <dl>${facts.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join("")}</dl>
 ${scenario.steps.length > 0 ? `<ol>${scenario.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>` : ""}
+${requests.length > 0 ? `<pre>${escapeHtml(requests.join("\n"))}</pre>` : ""}
 ${scenario.consoleErrors.length > 0 ? `<pre>${escapeHtml(scenario.consoleErrors.join("\n"))}</pre>` : ""}
 ${video}
 ${screenshot ? `<img alt="${escapeHtml(scenario.scenario)}" src="data:image/png;base64,${screenshot}">` : ""}

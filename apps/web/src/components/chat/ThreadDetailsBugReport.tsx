@@ -5,7 +5,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, QaBugReport, QaRun, QaScenario, ThreadId } from "@t3tools/contracts";
 import { T, Var, useGT } from "gt-react";
-import { CopyIcon, ImageIcon, TriangleAlertIcon } from "lucide-react";
+import { CopyIcon, DownloadIcon, ImageIcon, TriangleAlertIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { useAssetUrlState } from "../../assets/assetUrls";
@@ -23,6 +23,7 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Textarea } from "../ui/textarea";
+import { buildBugReportZip } from "./bugReportZip.logic";
 
 type Preview =
   | { readonly status: "loading" }
@@ -45,7 +46,68 @@ function Screenshot(props: {
   ) : null;
 }
 
-/** A failed scenario's bug report: preview it, edit it, then copy it. */
+/** Mounted only once the preview is ready, so a closed dialog asks for no screenshot. */
+function DownloadZipButton(props: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly markdown: string;
+  readonly screenshotPath: string;
+  readonly fileName: string;
+}) {
+  const asset = useAssetUrlState(props.environmentId, {
+    _tag: "media-file",
+    threadId: props.threadId,
+    path: props.screenshotPath,
+  });
+  const url = asset._tag === "Success" ? asset.url : null;
+  const [status, setStatus] = useState<"idle" | "saving" | "failed">("idle");
+
+  const download = async (screenshotUrl: string) => {
+    setStatus("saving");
+    try {
+      const bytes = await buildBugReportZip(props.markdown, {
+        path: props.screenshotPath,
+        url: screenshotUrl,
+      });
+      // A blob download keeps the desktop app from opening an external browser.
+      const blobUrl = URL.createObjectURL(
+        new Blob([new Uint8Array(bytes)], { type: "application/zip" }),
+      );
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 30_000);
+      const anchor = document.createElement("a");
+      anchor.href = blobUrl;
+      anchor.download = props.fileName;
+      anchor.click();
+      setStatus("idle");
+    } catch {
+      setStatus("failed");
+    }
+  };
+
+  return (
+    <>
+      {status === "failed" ? (
+        <span className="text-xs text-destructive-foreground" role="alert">
+          <T>Could not create the ZIP. Try again.</T>
+        </span>
+      ) : null}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={url === null || status === "saving"}
+        onClick={() => {
+          if (url !== null) void download(url);
+        }}
+      >
+        <DownloadIcon aria-hidden />
+        <T>Download ZIP</T>
+      </Button>
+    </>
+  );
+}
+
+/** A failed scenario's bug report: preview it, edit it, then copy or download it. */
 export function ThreadDetailsBugReport(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -192,6 +254,15 @@ export function ThreadDetailsBugReport(props: {
                 <ImageIcon aria-hidden />
                 {showScreenshot ? <T>Hide screenshot</T> : <T>Show screenshot</T>}
               </Button>
+            ) : null}
+            {ready && props.scenario.screenshotPath ? (
+              <DownloadZipButton
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+                markdown={ready.text}
+                screenshotPath={props.scenario.screenshotPath}
+                fileName={`bug-report-${props.run.runId}-${props.scenario.index + 1}.zip`}
+              />
             ) : null}
             <Button type="button" variant="outline" size="sm" onClick={close}>
               <T>Cancel</T>

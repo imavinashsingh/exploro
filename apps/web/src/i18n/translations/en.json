@@ -35,6 +35,16 @@
     }
   ],
   "11411221df5d33b9": "Captured by Exploro",
+  "16b5f534d0d482ad": "Could not create the ZIP. Try again.",
+  "d6ab4a7f791b0918": "Download ZIP",
+  "78d8d82685b5755d": [
+    "Recorded at ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "c1b1029c8abd26cf": "Agent's report",
   "bb72ddb966a5d1f7": "Replay result",
   "7eb80946b0a44183": "Evidence details",

@@ -35,6 +35,16 @@
     }
   ],
   "11411221df5d33b9": "Fångat av Exploro",
+  "16b5f534d0d482ad": "Det gick inte att skapa ZIP-filen. Försök igen.",
+  "d6ab4a7f791b0918": "Ladda ned ZIP",
+  "78d8d82685b5755d": [
+    "Registrerat ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "c1b1029c8abd26cf": "Agentens rapport",
   "bb72ddb966a5d1f7": "Resultat av uppspelningen",
   "7eb80946b0a44183": "Bevisdetaljer",

@@ -9,30 +9,25 @@ import * as Effect from "effect/Effect";
 
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { threadProvidedSecretsInOrder } from "./providedSecrets.ts";
-import { redactText, redactUrl } from "./qaEvidence.ts";
-import { describeStep, redactValues } from "./qaReplay.ts";
+import { redactUrl, scrubber } from "./qaEvidence.ts";
+import { describeStep } from "./qaReplay.ts";
 import * as QaRuns from "./QaRuns.ts";
 
 const MAX_STEPS = 30;
-const URL_IN_TEXT = /https?:\/\/[^\s<>"'`)\]]+/g;
 const PLACEHOLDER = /\{\{(secret|cred):[^}]*\}\}/g;
 // An email's `@` follows a word character; a handle GitHub would notify does not.
 const MENTION = /(^|[^\w`/.])@([A-Za-z0-9][\w-]*(?:\/[\w.-]+)?)/g;
 
-/** Removes the thread's passwords and the credentials URLs and headers carry. */
-const scrubber = (secrets: ReadonlyArray<string>) => (text: string) =>
-  redactText(
-    redactValues(text, secrets)
+/** The shared scrubbing, with the step log's placeholders put in words. */
+const reportScrubber = (secrets: ReadonlyArray<string>) => {
+  const scrub = scrubber(secrets);
+  return (text: string) =>
+    scrub(text)
       .replaceAll("[hidden]", "[password]")
       .replace(PLACEHOLDER, (_match, kind: string) =>
         kind === "secret" ? "[password]" : "[remembered value]",
-      )
-      .replace(URL_IN_TEXT, (url) => {
-        const redacted = redactUrl(url);
-        // `redactUrl` also normalizes, so keep the original unless it removed something.
-        return redacted.includes("REDACTED") || /\/\/[^/?#]*@/.test(url) ? redacted : url;
-      }),
-  );
+      );
+};
 
 /** Stops pasted text from notifying people or vanishing as an HTML tag on GitHub. */
 const asProse = (text: string) =>
@@ -66,7 +61,7 @@ export function renderBugReport(
   loggedSteps: ReadonlyArray<QaReplayStep> | null,
   secrets: ReadonlyArray<string>,
 ): QaBugReport {
-  const scrub = scrubber(secrets);
+  const scrub = reportScrubber(secrets);
   const prose = (text: string) => asProse(scrub(text));
   const lines = [`## ${prose(scenario.scenario).replace(/\s+/g, " ")}`, ""];
   const section = (heading: string, body: ReadonlyArray<string>) =>
@@ -74,7 +69,8 @@ export function renderBugReport(
 
   if (scenario.severity) lines.push(`**Severity:** ${scenario.severity}`);
   if (scenario.pageUrl) lines.push(`**Page:** ${prose(redactUrl(scenario.pageUrl))}`);
-  if (scenario.severity || scenario.pageUrl) lines.push("");
+  // When the verdict was saved, which can be later than the moment the bug happened.
+  lines.push(`**Recorded at:** ${scenario.recordedAt}`, "");
   if (scenario.expected) section("Expected (agent's report)", [prose(scenario.expected)]);
   if (scenario.actual) section("Actual (agent's report)", [prose(scenario.actual)]);
 

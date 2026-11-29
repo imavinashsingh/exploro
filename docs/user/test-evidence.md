@@ -19,6 +19,9 @@ chose an older one. Results that failed, were blocked or are inconclusive come f
 are collapsed. Select a result to see its screenshot, with tabs for the report, errors, steps and log
 files. **Watch video** appears when the run's video covers that result.
 
+Each result shows when its verdict was recorded, which can be later than the moment a bug happened.
+Use the times in the log files to match single errors against server logs.
+
 ## Attempts
 
 When you ask the agent to test something again, such as "run the test again" or "I fixed it, retest
@@ -31,11 +34,16 @@ there.
 
 A new attempt shows only what was tested in it. Earlier results are not copied forward.
 
-## Copy a bug report
+## Share a bug report
 
 Select a failed scenario and choose **Copy bug report**. You can edit the preview before copying;
-your edits don't change the saved results. Attach the screenshot to your issue yourself.
+your edits don't change the saved results. When the result has a screenshot, **Download ZIP** saves
+the edited report and the screenshot together. It does not include logs or video. Attach the files to
+your issue yourself. The recorded steps include only the agent's successful browser actions.
 
-Check the preview for private data. Exploro removes passwords it recognizes and secrets in web
-addresses, but it can miss things, and it does not cover screenshots. The recorded steps include only
-the agent's successful browser actions.
+## Private data
+
+Exploro removes passwords you typed in chat and secrets in web addresses before it saves results,
+logs and reports. It recognizes a password written like "the password is …", so it can miss others,
+including values typed on the secure card that the agent repeats. It does not cover screenshots,
+video or runs saved earlier. Check what you share.

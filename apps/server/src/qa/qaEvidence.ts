@@ -2,12 +2,15 @@ import {
   type PreviewAutomationActionEvent,
   type PreviewAutomationConsoleEntry,
   type PreviewAutomationNetworkEntry,
+  type QaCheck,
   type QaEvidenceRecordInput,
   type QaFailedRequest,
   type QaVerdict,
 } from "@t3tools/contracts";
 
 import { toSafeThreadAttachmentSegment } from "../attachmentStore.ts";
+import { redactValues } from "./qaReplay.ts";
+import type { QaPageCapture } from "./QaRuns.ts";
 
 export const QA_MAX_SCENARIOS_PER_RUN = 200;
 export const QA_MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024;
@@ -67,6 +70,74 @@ export function redactUrl(raw: string): string {
     if (redactParams(fragment)) url.hash = fragment.toString();
   }
   return url.toString();
+}
+
+const URL_IN_TEXT = /https?:\/\/[^\s<>"'`)\]]+/g;
+
+/** `redactUrl` also normalizes, so the original is kept unless there was something to remove. */
+export function redactUrlIfSecret(url: string): string {
+  const redacted = redactUrl(url);
+  return redacted.includes(REDACTED) || /\/\/[^/?#]*@/.test(url) ? redacted : url;
+}
+
+/** Removes the thread's passwords, also as a URL encodes them, and secrets in headers and URLs. */
+export function scrubber(secrets: ReadonlyArray<string>): (text: string) => string {
+  const forms = [
+    ...new Set(
+      secrets.flatMap((secret) => [
+        secret,
+        encodeURIComponent(secret),
+        new URLSearchParams({ v: secret }).toString().slice(2),
+      ]),
+    ),
+  ].sort((left, right) => right.length - left.length);
+  // Addresses go first: the `]` in `[hidden]` would end the match before a later parameter.
+  return (text) => redactText(redactValues(text.replace(URL_IN_TEXT, redactUrlIfSecret), forms));
+}
+
+/**
+ * Everything a verdict saves, cleaned before it reaches disk. A check that holds a secret is
+ * left out, because a rewritten check could not be replayed. Screenshots are not covered.
+ */
+export function scrubEvidence(
+  input: QaEvidenceRecordInput,
+  page: QaPageCapture,
+  checks: ReadonlyArray<QaCheck>,
+  secrets: ReadonlyArray<string>,
+) {
+  const scrub = scrubber(secrets);
+  const optional = (text: string | undefined) => (text === undefined ? undefined : scrub(text));
+  const expected = optional(input.expected);
+  const actual = optional(input.actual);
+  return {
+    input: {
+      ...input,
+      scenario: scrub(input.scenario),
+      note: scrub(input.note),
+      ...(expected === undefined ? {} : { expected }),
+      ...(actual === undefined ? {} : { actual }),
+      ...(input.steps === undefined ? {} : { steps: input.steps.map(scrub) }),
+    },
+    page: {
+      ...page,
+      url: page.url === null ? null : scrub(page.url),
+      title: page.title === null ? null : scrub(page.title),
+      consoleEntries: page.consoleEntries.map((entry) => ({
+        ...entry,
+        text: scrub(entry.text),
+        ...(entry.source === undefined ? {} : { source: scrub(entry.source) }),
+      })),
+      networkEntries: page.networkEntries.map((entry) => ({
+        ...entry,
+        url: scrub(entry.url),
+        ...(entry.errorText === undefined ? {} : { errorText: scrub(entry.errorText) }),
+      })),
+    },
+    checks: checks.filter((check) => {
+      const text = JSON.stringify(check);
+      return scrub(text) === text;
+    }),
+  };
 }
 
 /** Picks known fields only, so headers or bodies a future host adds never reach disk. */

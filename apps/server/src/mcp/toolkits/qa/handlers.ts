@@ -51,6 +51,13 @@ export const layer = McpToolAccess.toLayer(QaToolkit, {
       }
       const page = yield* capturePage(broker, scope, tabId);
       const scenario = yield* qaRuns.recordEvidence(scope.thread.threadId, input, page, kept);
+      for (const check of kept) {
+        if (!scenario.checks.includes(check))
+          droppedChecks.push({
+            check: check.kind,
+            reason: "It holds a password or another secret, which is never saved.",
+          });
+      }
       return { ...scenario, droppedChecks };
     }),
   ),

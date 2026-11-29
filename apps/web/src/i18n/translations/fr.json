@@ -35,6 +35,16 @@
     }
   ],
   "11411221df5d33b9": "Capturé par Exploro",
+  "16b5f534d0d482ad": "Impossible de créer le ZIP. Réessayez.",
+  "d6ab4a7f791b0918": "Télécharger le ZIP",
+  "78d8d82685b5755d": [
+    "Enregistré le ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "c1b1029c8abd26cf": "Rapport de l’agent",
   "bb72ddb966a5d1f7": "Résultat de la relecture",
   "7eb80946b0a44183": "Détails de la preuve",
