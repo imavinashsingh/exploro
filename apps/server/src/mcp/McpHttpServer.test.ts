@@ -116,6 +116,7 @@ const layerTest = McpHttpServer.layerPreviewToolkit.pipe(
       Layer.mock(QaRecorder.QaRecorder)({
         browserOpened: () => Effect.void,
         stepPerformed: () => Effect.void,
+        actionPerformed: () => Effect.void,
       }),
     ),
   ),

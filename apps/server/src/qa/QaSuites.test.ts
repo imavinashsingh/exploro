@@ -177,6 +177,7 @@ const layer = (options: {
           startVideo: () => Effect.void,
           stepPerformed: () => Effect.void,
           rememberSecret: () => Effect.void,
+          actionPerformed: () => Effect.void,
           startRun: () => Effect.die("Replays do not start retest runs."),
           finish: (id, kind = "exploratory") => runs.finishRun(id, { projectId: null, kind }),
         });

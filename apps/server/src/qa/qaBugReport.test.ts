@@ -20,6 +20,8 @@ const scenario = (overrides: Partial<QaScenario> = {}): QaScenario => ({
   networkPath: null,
   errorsPath: null,
   errorSeq: 0,
+  screenshotAt: null,
+  actionCount: 0,
   consoleErrorCount: 0,
   failedRequestCount: 12,
   consoleErrors: [],

@@ -41,6 +41,12 @@ your edits don't change the saved results. When the result has a screenshot, **D
 the edited report and the screenshot together. It does not include logs or video. Attach the files to
 your issue yourself. The recorded steps include only the agent's successful browser actions.
 
+## Browser actions
+
+The run's `report.md` and `report.html` list every browser action the agent took, with its time,
+including the ones that failed, and a picture of the page after a failure. Text typed into fields
+that look like passwords or codes is hidden. Regression suites replay only the actions that worked.
+
 ## Errors
 
 Each result keeps the console errors and failed requests seen since the previous result, the newest

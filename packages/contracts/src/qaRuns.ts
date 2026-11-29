@@ -148,6 +148,9 @@ export const QaScenario = Schema.Struct({
   screenshotPath: Schema.NullOr(Schema.String),
   consolePath: Schema.NullOr(Schema.String),
   networkPath: Schema.NullOr(Schema.String),
+  screenshotAt: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  /** How many browser actions the run had logged when this verdict was recorded. */
+  actionCount: NonNegativeInt.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
   /** The errors since the previous result, newest 50 of each; null for older runs. */
   errorsPath: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   /** The last number of the run's error log this result covers. */

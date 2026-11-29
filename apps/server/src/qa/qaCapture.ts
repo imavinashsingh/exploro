@@ -1,4 +1,5 @@
 import type { PreviewAutomationSnapshot, PreviewTabId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import type * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
@@ -51,7 +52,9 @@ export const capturePage = (
       }),
     ),
     Effect.ensuring(evaluate(UNMASK_PASSWORDS)),
-    Effect.map((snapshot): QaPageCapture => ({
+    Effect.zip(Effect.map(DateTime.now, DateTime.formatIso)),
+    Effect.map(([snapshot, capturedAt]): QaPageCapture => ({
+      capturedAt,
       url: snapshot.url,
       title: snapshot.title,
       png: decodePng(snapshot.fullScreenshot?.data ?? snapshot.screenshot.data),

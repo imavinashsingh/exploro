@@ -1,5 +1,6 @@
 import { QA_VERDICTS, type QaRun, type QaScenario, type QaVerdict } from "@t3tools/contracts";
 
+import type { QaActionEntry } from "./qaActionLog.ts";
 import { type QaResultErrors, requestLine, resultErrors } from "./qaErrorLog.ts";
 
 export const QA_VIDEO_FILE = "session.webm";
@@ -90,6 +91,8 @@ function markdownScenario(scenario: QaScenario, saved: QaResultErrors | null): s
   );
   const lost = lostNote(errors.lost);
   if (lost !== null) lines.push(`- ${lost}`);
+  if (scenario.screenshotAt !== null)
+    lines.push(`- **Screenshot taken:** ${scenario.screenshotAt}`);
   if (scenario.steps.length > 0) {
     lines.push("", "Steps:", "", ...scenario.steps.map((step, index) => `${index + 1}. ${step}`));
   }
@@ -104,9 +107,69 @@ function markdownScenario(scenario: QaScenario, saved: QaResultErrors | null): s
   return lines.join("\n");
 }
 
+const ACTIONS_NOTE = "Recorded by Exploro from the agent's browser actions.";
+
+/** The first address the run opened, which its steps start from. */
+const startingPage = (actions: ReadonlyArray<QaActionEntry>) =>
+  actions.find((action) => action.description.startsWith("Open "))?.description.slice(5) ?? null;
+
+const actionLine = (action: QaActionEntry) =>
+  `${action.timestamp} ${action.error === null ? "" : "FAILED: "}${action.description}${
+    action.error === null ? "" : ` (${action.error})`
+  }`;
+
+/** The results recorded right after the action at `position`, counted from 1. */
+const resultsAfter = (run: QaRun, position: number) =>
+  run.scenarios
+    .filter((scenario) => scenario.actionCount === position)
+    .map((scenario) => `Result ${scenario.index + 1} recorded: ${scenario.verdict}`);
+
+function markdownActions(run: QaRun, actions: ReadonlyArray<QaActionEntry>): Array<string> {
+  if (actions.length === 0) return [];
+  const start = startingPage(actions);
+  return [
+    "## Browser actions",
+    "",
+    ACTIONS_NOTE,
+    "",
+    ...(start === null ? [] : [`Starting page: ${start}`, ""]),
+    ...actions.flatMap((action, index) => [
+      `${index + 1}. ${actionLine(action).replace(/\s+/g, " ")}`,
+      ...(action.screenshot === null
+        ? []
+        : [`   ![After the failure](evidence/${action.screenshot})`]),
+      ...resultsAfter(run, index + 1).map((result) => `   - ${result}`),
+    ]),
+    "",
+  ];
+}
+
+function htmlActions(
+  run: QaRun,
+  actions: ReadonlyArray<QaActionEntry>,
+  imageBase64: (path: string) => string | null,
+): string {
+  if (actions.length === 0) return "";
+  const start = startingPage(actions);
+  const items = actions.map((action, index) => {
+    const data = action.screenshot === null ? null : imageBase64(action.screenshot);
+    const picture =
+      data === null ? "" : `<br><img alt="After the failure" src="data:image/png;base64,${data}">`;
+    const results = resultsAfter(run, index + 1)
+      .map((result) => `<br><strong>${escapeHtml(result)}</strong>`)
+      .join("");
+    return `<li>${escapeHtml(actionLine(action))}${picture}${results}</li>`;
+  });
+  return `<h2>Browser actions</h2>
+<p class="note">${escapeHtml(ACTIONS_NOTE)}</p>
+${start === null ? "" : `<p>Starting page: ${escapeHtml(start)}</p>`}
+<ol>${items.join("")}</ol>`;
+}
+
 export function renderMarkdownReport(
   run: QaRun,
   errorsFor: (index: number) => QaResultErrors | null = () => null,
+  actions: ReadonlyArray<QaActionEntry> = [],
 ): string {
   const counts = verdictCounts(run);
   const summary = QA_VERDICTS.map((verdict) => `${verdict} ${counts[verdict]}`).join(" · ");
@@ -131,6 +194,7 @@ export function renderMarkdownReport(
     "",
     ERRORS_NOTE,
     "",
+    ...markdownActions(run, actions),
   ].join("\n");
 }
 
@@ -209,6 +273,7 @@ export function renderHtmlReport(
   run: QaRun,
   imageBase64: (path: string) => string | null,
   errorsFor: (index: number) => QaResultErrors | null = () => null,
+  actions: ReadonlyArray<QaActionEntry> = [],
 ): string {
   const counts = verdictCounts(run);
   const title = `QA report${run.site ? `: ${run.site}` : ""}`;
@@ -246,6 +311,7 @@ ${
         .join("\n")
 }
 <p class="note">${ERRORS_NOTE}</p>
+${htmlActions(run, actions, imageBase64)}
 </body></html>
 `;
 }

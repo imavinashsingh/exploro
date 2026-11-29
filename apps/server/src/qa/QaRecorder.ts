@@ -9,6 +9,8 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -22,6 +24,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import { threadProvidedSecretsInOrder } from "./providedSecrets.ts";
+import { capturePage } from "./qaCapture.ts";
 import { hideSecrets } from "./qaReplay.ts";
 import * as QaRuns from "./QaRuns.ts";
 
@@ -48,6 +51,15 @@ export class QaRecorder extends Context.Service<
     readonly startVideo: (
       scope: McpInvocationContext.McpThreadInvocationScope,
       tabId: PreviewTabId,
+    ) => Effect.Effect<void>;
+    /** Logs one browser action for reports, with a picture of the page when it failed. */
+    readonly actionPerformed: (
+      scope: McpInvocationContext.McpThreadInvocationScope,
+      action: {
+        readonly description: string;
+        readonly error: string | null;
+        readonly tabId: PreviewTabId | undefined;
+      },
     ) => Effect.Effect<void>;
     /** Keeps a secure-card value out of everything the thread's runs save. */
     readonly rememberSecret: (threadId: ThreadId, value: string) => Effect.Effect<void>;
@@ -132,6 +144,37 @@ const make = Effect.gen(function* () {
     Effect.catch((error) => Effect.logWarning("QA step was not logged", { error })),
   );
 
+  const actionPerformed = Effect.fn("QaRecorder.actionPerformed")(
+    function* (
+      scope: McpInvocationContext.McpThreadInvocationScope,
+      action: {
+        readonly description: string;
+        readonly error: string | null;
+        readonly tabId: PreviewTabId | undefined;
+      },
+    ) {
+      const timestamp = DateTime.formatIso(yield* DateTime.now);
+      // A page that cannot be pictured must not hold up or change the agent's error.
+      const png =
+        action.error === null
+          ? null
+          : yield* capturePage(broker, scope, action.tabId).pipe(
+              Effect.map((captured) => captured.png),
+              Effect.timeoutOption("8 seconds"),
+              Effect.map(Option.getOrNull),
+              Effect.catchCause(() => Effect.succeed(null)),
+            );
+      yield* qaRuns.appendAction(scope.thread.threadId, {
+        timestamp,
+        description: action.description,
+        error: action.error,
+        png,
+      });
+    },
+    // Logging must never change what the agent's browser action returns, even on a defect.
+    Effect.catchCause((cause) => Effect.logWarning("QA action was not logged", { cause })),
+  );
+
   const stopRecording = Effect.fn("QaRecorder.stopRecording")(function* (threadId: ThreadId) {
     const recording = recordings.get(threadId);
     if (!recording) return;
@@ -211,6 +254,7 @@ const make = Effect.gen(function* () {
     stepPerformed,
     startRun,
     finish,
+    actionPerformed,
     rememberSecret: qaRuns.rememberSecret,
   });
 });

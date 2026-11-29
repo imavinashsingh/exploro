@@ -35,6 +35,13 @@ import * as ServerConfig from "../config.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as PreviewDiagnostics from "../preview/PreviewDiagnostics.ts";
 import {
+  decodeActionEntry,
+  encodeActionEntry,
+  QA_ACTION_LOG_FILE,
+  QA_MAX_FAILURE_SCREENSHOTS,
+  type QaActionEntry,
+} from "./qaActionLog.ts";
+import {
   decodeLogEntry,
   decodeResultErrors,
   encodeLogEntry,
@@ -84,11 +91,19 @@ export interface QaPageCapture {
   readonly consoleEntries: ReadonlyArray<PreviewAutomationConsoleEntry>;
   readonly networkEntries: ReadonlyArray<PreviewAutomationNetworkEntry>;
   readonly actionTimeline: ReadonlyArray<PreviewAutomationActionEvent>;
+  /** When the screenshot was taken. */
+  readonly capturedAt?: string;
 }
 
 export class QaRuns extends Context.Service<
   QaRuns,
   {
+    /** Adds one browser action to the report's log of the thread's exploratory run. */
+    readonly appendAction: (
+      threadId: ThreadId,
+      action: Omit<QaActionEntry, "screenshot"> & { readonly png: Uint8Array | null },
+    ) => Effect.Effect<void, QaRunError>;
+    readonly readActions: (run: QaRun) => Effect.Effect<ReadonlyArray<QaActionEntry>, QaRunError>;
     /** Keeps a value typed through the secure card in memory, so nothing saves it. */
     readonly rememberSecret: (threadId: ThreadId, value: string) => Effect.Effect<void>;
     /** The thread's passwords: those typed in chat and on the secure card since start. */
@@ -515,6 +530,61 @@ const make = Effect.gen(function* () {
     Effect.mapError(failure("Could not read the run's browser steps.")),
   );
 
+  const actionLogPath = (run: Pick<QaRun, "dir">) => path.join(run.dir, QA_ACTION_LOG_FILE);
+
+  const readActions = Effect.fnUntraced(
+    function* (run: QaRun) {
+      yield* guard(run, actionLogPath(run));
+      const text = yield* fileSystem.readFileString(actionLogPath(run)).pipe(
+        Effect.catchIf(
+          (error) => error.reason._tag === "NotFound",
+          () => Effect.succeed(""),
+        ),
+      );
+      return text.split("\n").flatMap((line): Array<QaActionEntry> => {
+        const entry = decodeActionEntry(line);
+        return entry._tag === "Some" ? [entry.value] : [];
+      });
+    },
+    Effect.mapError(failure("Could not read the run's browser actions.")),
+  );
+
+  const appendActionUnlocked = Effect.fnUntraced(
+    function* (
+      threadId: ThreadId,
+      action: Omit<QaActionEntry, "screenshot"> & { readonly png: Uint8Array | null },
+    ) {
+      const open = findOpen(yield* load(threadId));
+      if (open?.kind === "regression") return;
+      const scrub = scrubber(yield* secretsFor(threadId));
+      const run = open ?? (yield* ensureRunUnlocked(threadId, null));
+      const logged = yield* readActions(run);
+      const keepsPicture =
+        action.png !== null &&
+        action.png.byteLength <= QA_MAX_SCREENSHOT_BYTES &&
+        logged.filter((entry) => entry.screenshot !== null).length < QA_MAX_FAILURE_SCREENSHOTS;
+      const screenshot = keepsPicture ? `action-${logged.length + 1}-failed.png` : null;
+      const entry: QaActionEntry = {
+        timestamp: action.timestamp,
+        description: scrub(action.description).slice(0, 1000),
+        error: action.error === null ? null : scrub(action.error).slice(0, 500),
+        screenshot,
+      };
+      const evidenceDir = path.join(run.dir, "evidence");
+      yield* guard(run, actionLogPath(run));
+      yield* fileSystem.makeDirectory(evidenceDir, { recursive: true });
+      if (screenshot !== null && action.png !== null) {
+        const target = path.join(evidenceDir, screenshot);
+        yield* guard(run, target);
+        yield* fileSystem.writeFile(target, action.png);
+      }
+      yield* fileSystem.writeFileString(actionLogPath(run), `${encodeActionEntry(entry)}\n`, {
+        flag: "a",
+      });
+    },
+    Effect.mapError(failure("Could not save the browser action.")),
+  );
+
   const errorLogPath = (run: Pick<QaRun, "dir">) => path.join(run.dir, QA_ERROR_LOG_FILE);
 
   const readErrorLog = Effect.fnUntraced(function* (run: QaRun) {
@@ -717,6 +787,7 @@ const make = Effect.gen(function* () {
       yield* fileSystem.writeFileString(networkPath, yield* encodeLogJson(networkEntries));
       yield* fileSystem.writeFileString(errorsPath, `${encodeResultErrors(errors)}\n`);
     }).pipe(Effect.mapError(failure("Could not save the scenario's evidence.")));
+    const actionCount = (yield* readActions(run)).length;
     const recordedAt = yield* nowIso;
     const { verdict, downgradeReason } = resolveVerdict(input.verdict, screenshotPath !== null);
     const steps = [...stepsFor(input, page.actionTimeline, since)];
@@ -748,6 +819,8 @@ const make = Effect.gen(function* () {
           ? null
           : Math.max(0, Date.parse(recordedAt) - Date.parse(run.recordingStartedAt)),
       screenshotPath,
+      screenshotAt: screenshotPath === null ? null : (page.capturedAt ?? recordedAt),
+      actionCount,
       consolePath,
       networkPath,
       errorsPath,
@@ -847,7 +920,17 @@ const make = Effect.gen(function* () {
       reportMarkdownPath,
       reportHtmlPath,
     };
+    const actions = yield* readActions(open).pipe(Effect.orElseSucceed(() => []));
     const screenshots = new Map<string, string>();
+    for (const action of actions) {
+      if (action.screenshot === null) continue;
+      const file = path.join(open.dir, "evidence", path.basename(action.screenshot));
+      const bytes = yield* guard(open, file).pipe(
+        Effect.andThen(fileSystem.readFile(file)),
+        Effect.orElseSucceed(() => null),
+      );
+      if (bytes !== null) screenshots.set(action.screenshot, Buffer.from(bytes).toString("base64"));
+    }
     const errorsByResult = new Map<number, QaResultErrors>();
     for (const scenario of finished.scenarios) {
       const errors = yield* readErrors(finished, scenario);
@@ -872,7 +955,7 @@ const make = Effect.gen(function* () {
       Effect.andThen(
         fileSystem.writeFileString(
           reportMarkdownPath,
-          renderMarkdownReport(finished, (index) => errorsByResult.get(index) ?? null),
+          renderMarkdownReport(finished, (index) => errorsByResult.get(index) ?? null, actions),
         ),
       ),
       Effect.andThen(
@@ -882,6 +965,7 @@ const make = Effect.gen(function* () {
             finished,
             (screenshotPath) => screenshots.get(screenshotPath) ?? null,
             (index) => errorsByResult.get(index) ?? null,
+            actions,
           ),
         ),
       ),
@@ -920,6 +1004,14 @@ const make = Effect.gen(function* () {
   );
 
   return QaRuns.of({
+    appendAction: Effect.fn("QaRuns.appendAction")(function* (threadId, action) {
+      yield* lock.withPermit(
+        appendActionUnlocked(threadId, action).pipe(Effect.tap(() => flushErrors(threadId))),
+      );
+    }),
+    readActions: Effect.fn("QaRuns.readActions")(function* (run) {
+      return yield* readActions(run);
+    }),
     rememberSecret: Effect.fn("QaRuns.rememberSecret")(function (threadId, value) {
       return Effect.sync(() => {
         typedSecrets.set(threadId, (typedSecrets.get(threadId) ?? new Set()).add(value));

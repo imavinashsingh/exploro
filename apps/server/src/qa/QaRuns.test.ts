@@ -265,6 +265,49 @@ it.layer(NodeServices.layer)("QaRuns", (it) => {
     ),
   );
 
+  it.effect("keeps every browser action, failed ones too, apart from the replay's steps", () =>
+    withQaRuns(
+      Effect.gen(function* () {
+        const qaRuns = yield* QaRuns.QaRuns;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const timestamp = "1970-01-01T00:00:00.000Z";
+        yield* qaRuns.appendAction(threadId, {
+          timestamp,
+          description: "Open https://shop.test/login?token=tok123",
+          error: null,
+          png: null,
+        });
+        yield* qaRuns.appendAction(threadId, {
+          timestamp,
+          description: "Type \"s3cret_pw!\" into getByLabel('Email')",
+          error: "No element matches",
+          png: PNG,
+        });
+        const scenario = yield* qaRuns.recordEvidence(threadId, loginPasses, {
+          ...page(),
+          capturedAt: "1970-01-01T00:00:05.000Z",
+        });
+        assert.strictEqual(scenario.actionCount, 2);
+        assert.strictEqual(scenario.screenshotAt, "1970-01-01T00:00:05.000Z");
+        const finished = (yield* qaRuns.finishRun(threadId, { projectId: null }))!;
+        const actions = yield* qaRuns.readActions(finished);
+        assert.deepStrictEqual(
+          actions.map((action) => action.error),
+          [null, "No element matches"],
+        );
+        const failedShot = path.join(finished.dir, "evidence", actions[1]!.screenshot!);
+        assert.deepStrictEqual(yield* fs.readFile(failedShot), PNG);
+        const markdown = yield* fs.readFileString(finished.reportMarkdownPath!);
+        assert.include(markdown, "Starting page: https://shop.test/login?token=REDACTED");
+        assert.include(markdown, "2. 1970-01-01T00:00:00.000Z FAILED: Type");
+        assert.notInclude(markdown, "s3cret");
+        assert.notInclude(markdown, "tok123");
+        assert.deepStrictEqual(yield* qaRuns.readSteps(finished), []);
+      }),
+    ),
+  );
+
   it.effect("cleans a value typed through the secure card from what it saves", () =>
     withQaRuns(
       Effect.gen(function* () {
