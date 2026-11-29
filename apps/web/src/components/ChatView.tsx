@@ -2417,6 +2417,7 @@ export default function ChatView(props: ChatViewProps) {
     addPullRequestSurfaceStable,
     addPullRequestsSurfaceStable,
     addProjectSurfaceStable,
+    addEvidenceSurfaceStable,
     closePreviewPanelStable,
     copyRightPanelFilePathStable,
     createBrowserSurface,
@@ -4090,6 +4091,8 @@ export default function ChatView(props: ChatViewProps) {
           onAddDevice={addDeviceSurfaceStable}
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
           onAddProject={isServerThread ? addProjectSurfaceStable : undefined}
+          onAddEvidence={isServerThread ? addEvidenceSurfaceStable : undefined}
+          evidenceThreadId={isServerThread ? activeThreadRef?.threadId : undefined}
           browserAvailable={canOperatePreview && browserAvailable}
           terminalAvailable={activeProject !== null && canOperateTerminal}
           diffAvailable={isServerThread && isGitRepo}

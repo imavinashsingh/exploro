@@ -327,3 +327,53 @@ it.layer(NodeServices.layer)("QaRuns", (it) => {
     }),
   );
 });
+
+it.layer(NodeServices.layer)("QaRuns reruns", (it) => {
+  it.effect("starts a new run for a retest and leaves the earlier one unchanged", () =>
+    withQaRuns(
+      Effect.gen(function* () {
+        const qaRuns = yield* QaRuns.QaRuns;
+        const first = yield* recordAndFinish;
+        assert.isTrue(yield* qaRuns.hasResults(threadId));
+
+        const retest = yield* qaRuns.startRun(threadId);
+        assert.isTrue(retest.started);
+        assert.notStrictEqual(retest.run.runId, first.runId);
+        // An attempt with nothing in it yet is not replaced by another.
+        const again = yield* qaRuns.startRun(threadId);
+        assert.deepStrictEqual([again.started, again.run.runId], [false, retest.run.runId]);
+
+        yield* qaRuns.recordEvidence(threadId, loginPasses, page());
+        const runs = yield* qaRuns.list(threadId);
+        assert.deepStrictEqual(
+          runs.map((run) => [run.runId, run.scenarios.length]),
+          [
+            [retest.run.runId, 1],
+            [first.runId, 1],
+          ],
+        );
+        assert.lengthOf(yield* qaRuns.readSteps(runs[0]!), 0);
+        assert.lengthOf(yield* qaRuns.readSteps(runs[1]!), 1);
+      }),
+    ),
+  );
+
+  it.effect("gives a result no video time once the run's video is already saved", () =>
+    withQaRuns(
+      Effect.gen(function* () {
+        const qaRuns = yield* QaRuns.QaRuns;
+        const fs = yield* FileSystem.FileSystem;
+        yield* qaRuns.ensureRun(threadId, { site: null });
+        yield* qaRuns.markRecordingStarted(threadId, "1969-12-31T23:59:50.000Z");
+        const during = yield* qaRuns.recordEvidence(threadId, loginPasses, page());
+        assert.strictEqual(during.videoOffsetMs, 10_000);
+
+        const video = yield* fs.makeTempFile();
+        yield* qaRuns.attachVideo(threadId, { sourcePath: video, sizeBytes: 1 });
+        yield* qaRuns.finishRun(threadId, { projectId: null });
+        const followUp = yield* qaRuns.recordEvidence(threadId, loginPasses, page());
+        assert.isNull(followUp.videoOffsetMs);
+      }),
+    ),
+  );
+});

@@ -126,6 +126,7 @@ import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts"
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as QaRuns from "./qa/QaRuns.ts";
+import { buildBugReport } from "./qa/qaBugReport.ts";
 import * as QaSuites from "./qa/QaSuites.ts";
 import * as QaCredentials from "./qa/QaCredentials.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -2342,6 +2343,15 @@ export const layerWsRpc = (
         [WS_METHODS.qaRunsDelete]: (input) =>
           Effect.annotateCurrentSpan({ "thread.id": input.threadId }).pipe(
             Effect.andThen(qaRuns.deleteRun(input)),
+          ),
+        [WS_METHODS.qaRunsBugReport]: (input) =>
+          Effect.annotateCurrentSpan({ "thread.id": input.threadId }).pipe(
+            Effect.andThen(buildBugReport(input)),
+            Effect.provideService(QaRuns.QaRuns, qaRuns),
+            Effect.provideService(
+              ThreadManagementService.ThreadManagementService,
+              threadManagement,
+            ),
           ),
         [WS_METHODS.qaSuitesSubscribe]: () => qaSuites.subscribe,
         [WS_METHODS.qaSuitesCreate]: (input) =>

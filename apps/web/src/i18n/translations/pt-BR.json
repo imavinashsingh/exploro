@@ -1,4 +1,87 @@
 {
+  "baf48ab86ea3563f": "Nenhum arquivo de registro foi salvo.",
+  "7f41545dc72a20ff": "Registros",
+  "fe8b365cde12fdad": "Resultado",
+  "ace3070cbeb32e31": "Mostrar menos",
+  "9bb353890c416d72": "Ainda não há resultados nesta execução.",
+  "d54cd153f6e13f09": "Mais ações",
+  "a57c41dbfffa3c45": "Posição no vídeo da execução",
+  "a72c43372a6e1213": "{count} ignorados",
+  "0d4449a7ca7ee588": "{count} inconclusivos",
+  "7c285c89cb35f9f8": "{count} bloqueados",
+  "621e91705ae1e354": "{count} aprovados",
+  "a87947cb3cf1dd9a": [
+    "Assistir ao vídeo a partir de ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "03775a1dac733e6e": "Ocultar vídeo",
+  "0b6cb2faec3bc307": "Nenhuma etapa foi salva.",
+  "7df815f1805892cd": "Origem não registrada",
+  "b66fdc8765e41854": "Script de regressão. Pode incluir etapas que não foram executadas.",
+  "ea59fc81475fbad1": "Ações do navegador (somente nomes)",
+  "0f42b9afa2dcfb76": "Informado pelo agente",
+  "43c3aa5271191702": "Observados desde o veredito anterior. Talvez não sejam a causa.",
+  "4f730f6e0f077117": "Etapas",
+  "03493f6542b99128": [
+    "Erros ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "11411221df5d33b9": "Capturado pelo Exploro",
+  "c1b1029c8abd26cf": "Relato do agente",
+  "bb72ddb966a5d1f7": "Resultado da reexecução",
+  "7eb80946b0a44183": "Detalhes da evidência",
+  "002495e960d12559": "Com erros",
+  "6a217935a928c209": [
+    "Tentativa ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "c24d0245a667a4f6": "Reexecução de regressão",
+  "734e6a5308975f61": "Ainda não há resultados. Eles aparecem aqui à medida que o agente os registra.",
+  "f8129062800676b2": "Carregando resultados…",
+  "2f18393b73e04a21": "Abrir evidências",
+  "b5cfde5c7ded4676": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " com falha"
+  ],
+  "2eb1cb43672254ea": "Evidências",
+  "6e455f1ccebb33e4": "Abrir evidências do teste",
+  "ffd3cdd328e21c9d": "Copiar",
+  "09eee2a09293de81": "Mostrar captura de tela",
+  "d2f11845906400a8": "Ocultar captura de tela",
+  "3c41b529396d0117": "Não foi possível copiar. Selecione o texto e copie você mesmo.",
+  "55548e72d8e036fc": "Criando o relatório…",
+  "e2056b1768afcf6a": "Este relatório não tem etapas do navegador registradas.",
+  "2e1ddd86ab7b2ac8": [
+    "Etapas omitidas para encurtar o relatório:",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Verifique se não falta nenhuma preparação necessária."
+  ],
+  "0577c414de5cbab9": "Verifique se há dados privados antes de compartilhar. As etapas podem estar incompletas: somente as ações do navegador concluídas pelo agente são registradas.",
+  "5446f30bcddb40b5": "Prévia do relatório de bug",
+  "b194fa929715055d": "Copiar relatório de bug",
+  "abc4e9d4e8fab7b9": "Markdown do relatório de bug",
+  "33ce29d51d6aa208": "Não foi possível criar o relatório de bug.",
   "23be753133ae6950": "Thread",
   "0001ae5846061bb6": "Thread em {machine}",
   "eef7f4dacbc3c3f2": "Máquina",
@@ -4094,7 +4177,6 @@
   "9e521d450ba8e9ca": "Severity",
   "a108365b7909db29": "Expected",
   "196443263d75117a": "Actual",
-  "8c5799964db00630": "Page",
   "6c8b2393181e094a": "Could not open the evidence folder",
   "be86468fe2d2b7ee": "Could not delete the run",
   "23639293ceace3f1": "Test run",
@@ -4102,16 +4184,7 @@
   "c76d549e463aa0f4": "Running",
   "c8722a1e4c9f20bd": "Mais ações para esta execução",
   "16a155b50599c0d1": "No verdicts yet",
-  "f1dd82e649296344": "Steps to reproduce",
   "1565f704197436cd": "No screenshot",
-  "da0e54bd0299c269": [
-    "Video at ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "4da63b6ed172c03c": [
     "Console errors: ",
     {

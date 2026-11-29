@@ -1,0 +1,41 @@
+# Test evidence
+
+The **Evidence** tab shows the proof behind each test result: what the agent reported, and the
+screenshot, video and errors Exploro captured. It works on the web and desktop apps.
+
+## Open it
+
+Open it from the right panel's list of surfaces, from **Open evidence** in the thread's **Test run**
+section, or with **Open test evidence** in the command palette. It never opens by itself. While
+another tab is selected, an open Evidence tab shows how many scenarios failed in the latest run.
+
+The agent's final message in chat is short: totals, problems and what was not tested. Ask it for the
+full report, or another format such as one for Jira, when you need it.
+
+## Check a result
+
+Choose a run from the menu at the top. It opens on the latest, and follows a new attempt unless you
+chose an older one. Results that failed, were blocked or are inconclusive come first; extra passes
+are collapsed. Select a result to see its screenshot, with tabs for the report, errors, steps and log
+files. **Watch video** appears when the run's video covers that result.
+
+## Attempts
+
+When you ask the agent to test something again, such as "run the test again" or "I fixed it, retest
+the login", it starts a new attempt with its own results, steps, video and report. Asking it to
+finish or add to the current test, such as "also check forgot password", stays in the same attempt.
+
+The agent decides which you meant. If it gets this wrong, say that you want a new attempt, or that it
+should continue the current one, before it tests again. A result recorded in the wrong attempt stays
+there.
+
+A new attempt shows only what was tested in it. Earlier results are not copied forward.
+
+## Copy a bug report
+
+Select a failed scenario and choose **Copy bug report**. You can edit the preview before copying;
+your edits don't change the saved results. Attach the screenshot to your issue yourself.
+
+Check the preview for private data. Exploro removes passwords it recognizes and secrets in web
+addresses, but it can miss things, and it does not cover screenshots. The recorded steps include only
+the agent's successful browser actions.

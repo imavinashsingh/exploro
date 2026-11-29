@@ -51,6 +51,17 @@ const QaEvidenceRecordTool = Tool.make("qa_evidence_record", {
   .annotate(Tool.Destructive, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
+const QaRunStartTool = Tool.make("qa_run_start", {
+  description:
+    "Start a new test run in this thread, so a retest keeps its results, steps, video and report apart from earlier ones. Call it before your first browser action when the user asks to test again something this thread already tested, such as a rerun or checking a fix, even for one scenario. Do not call it to finish or add to the current test, such as continuing after credentials or a takeover, checking one more scenario, or correcting a verdict. If you cannot tell and it matters, ask. After it, navigate to the starting page so the new run's steps begin there. `started` false means the latest run was still empty and is reused.",
+  success: Schema.Struct({ runId: QaRunId, started: Schema.Boolean }),
+  failure,
+  dependencies,
+})
+  .annotate(Tool.Title, "Start new test run")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
 const QaReportFinishTool = Tool.make("qa_report_finish", {
   description:
     "Finish this QA run: stop its video and write report.md and report.html to the run folder. Call it once after your last verdict. The run also finishes on its own when your turn ends.",
@@ -113,6 +124,7 @@ export const QaToolkit = Toolkit.make(
   QaRegressionListTool,
   QaRegressionSaveTool,
   QaRegressionRunTool,
+  QaRunStartTool,
   QaEvidenceRecordTool,
   QaReportFinishTool,
 );

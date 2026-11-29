@@ -1,4 +1,87 @@
 {
+  "baf48ab86ea3563f": "No log files were saved.",
+  "7f41545dc72a20ff": "Logs",
+  "fe8b365cde12fdad": "Result",
+  "ace3070cbeb32e31": "Show fewer",
+  "9bb353890c416d72": "No results in this run yet.",
+  "d54cd153f6e13f09": "More actions",
+  "a57c41dbfffa3c45": "Position in the run's video",
+  "a72c43372a6e1213": "{count} skipped",
+  "0d4449a7ca7ee588": "{count} inconclusive",
+  "7c285c89cb35f9f8": "{count} blocked",
+  "621e91705ae1e354": "{count} passed",
+  "a87947cb3cf1dd9a": [
+    "Watch video from ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "03775a1dac733e6e": "Hide video",
+  "0b6cb2faec3bc307": "No steps were saved.",
+  "7df815f1805892cd": "Source not recorded",
+  "b66fdc8765e41854": "Regression script. It may include steps that did not run.",
+  "ea59fc81475fbad1": "Browser actions (names only)",
+  "0f42b9afa2dcfb76": "Reported by the agent",
+  "43c3aa5271191702": "Seen since the previous verdict. They may not be the cause.",
+  "4f730f6e0f077117": "Steps",
+  "03493f6542b99128": [
+    "Errors ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "11411221df5d33b9": "Captured by Exploro",
+  "c1b1029c8abd26cf": "Agent's report",
+  "bb72ddb966a5d1f7": "Replay result",
+  "7eb80946b0a44183": "Evidence details",
+  "002495e960d12559": "Has errors",
+  "6a217935a928c209": [
+    "Attempt ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "c24d0245a667a4f6": "Regression replay",
+  "734e6a5308975f61": "No test results yet. Results appear here as the agent records them.",
+  "f8129062800676b2": "Loading test results…",
+  "2f18393b73e04a21": "Open evidence",
+  "b5cfde5c7ded4676": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " FAIL"
+  ],
+  "2eb1cb43672254ea": "Evidence",
+  "6e455f1ccebb33e4": "Open test evidence",
+  "ffd3cdd328e21c9d": "Copy",
+  "09eee2a09293de81": "Show screenshot",
+  "d2f11845906400a8": "Hide screenshot",
+  "3c41b529396d0117": "Could not copy. Select the text and copy it yourself.",
+  "55548e72d8e036fc": "Creating report…",
+  "e2056b1768afcf6a": "This report has no recorded browser steps.",
+  "2e1ddd86ab7b2ac8": [
+    "Steps left out to keep the report short:",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Check that no needed setup is missing."
+  ],
+  "0577c414de5cbab9": "Check for private data before sharing. Steps may be incomplete: only successful browser actions from the agent are recorded.",
+  "5446f30bcddb40b5": "Bug report preview",
+  "b194fa929715055d": "Copy bug report",
+  "abc4e9d4e8fab7b9": "Bug report Markdown",
+  "33ce29d51d6aa208": "Could not create the bug report.",
   "23be753133ae6950": "Thread",
   "0001ae5846061bb6": "Thread on {machine}",
   "eef7f4dacbc3c3f2": "Machine",
@@ -4096,7 +4179,6 @@
   "9e521d450ba8e9ca": "Severity",
   "a108365b7909db29": "Expected",
   "196443263d75117a": "Actual",
-  "8c5799964db00630": "Page",
   "6c8b2393181e094a": "Could not open the evidence folder",
   "be86468fe2d2b7ee": "Could not delete the run",
   "23639293ceace3f1": "Test run",
@@ -4104,16 +4186,7 @@
   "c76d549e463aa0f4": "Running",
   "c8722a1e4c9f20bd": "More actions for this run",
   "16a155b50599c0d1": "No verdicts yet",
-  "f1dd82e649296344": "Steps to reproduce",
   "1565f704197436cd": "No screenshot",
-  "da0e54bd0299c269": [
-    "Video at ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "4da63b6ed172c03c": [
     "Console errors: ",
     {

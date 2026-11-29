@@ -38,6 +38,9 @@ const DevicePanel = lazy(() =>
 );
 const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
 const ProjectWindowPanel = lazy(() => import("../projectWindow/ProjectWindowPanel"));
+const EvidencePanel = lazy(() =>
+  import("../evidence/EvidencePanel").then((module) => ({ default: module.EvidencePanel })),
+);
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
@@ -224,6 +227,12 @@ export function RightPanelSurfaceContent(props: {
             projectId={props.files.projectId ?? props.pullRequest.projectId}
             projectName={props.files.projectName}
           />
+        </Suspense>
+      );
+    case "evidence":
+      return (
+        <Suspense fallback={null}>
+          <EvidencePanel threadRef={threadRef} />
         </Suspense>
       );
     case "side-chat":

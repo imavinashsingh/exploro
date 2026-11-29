@@ -100,6 +100,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.scheduledTasksSubscribe]: "scheduledTasks",
 
   [WS_METHODS.qaRunsSubscribe]: "qaRuns",
+  [WS_METHODS.qaRunsBugReport]: "qaRuns",
   [WS_METHODS.qaRunsDelete]: "qaRuns",
   [WS_METHODS.qaSuitesSubscribe]: "qaRuns",
   [WS_METHODS.qaSuitesCreate]: "qaRuns",

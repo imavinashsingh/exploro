@@ -1,4 +1,87 @@
 {
+  "baf48ab86ea3563f": "No se guardaron archivos de registro.",
+  "7f41545dc72a20ff": "Registros",
+  "fe8b365cde12fdad": "Resultado",
+  "ace3070cbeb32e31": "Mostrar menos",
+  "9bb353890c416d72": "Aún no hay resultados en esta ejecución.",
+  "d54cd153f6e13f09": "Más acciones",
+  "a57c41dbfffa3c45": "Posición en el vídeo de la ejecución",
+  "a72c43372a6e1213": "{count} omitidas",
+  "0d4449a7ca7ee588": "{count} no concluyentes",
+  "7c285c89cb35f9f8": "{count} bloqueadas",
+  "621e91705ae1e354": "{count} superadas",
+  "a87947cb3cf1dd9a": [
+    "Ver vídeo desde ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "03775a1dac733e6e": "Ocultar vídeo",
+  "0b6cb2faec3bc307": "No se guardaron pasos.",
+  "7df815f1805892cd": "Origen no registrado",
+  "b66fdc8765e41854": "Guion de regresión. Puede incluir pasos que no se ejecutaron.",
+  "ea59fc81475fbad1": "Acciones del navegador (solo nombres)",
+  "0f42b9afa2dcfb76": "Informado por el agente",
+  "43c3aa5271191702": "Vistos desde el veredicto anterior. Puede que no sean la causa.",
+  "4f730f6e0f077117": "Pasos",
+  "03493f6542b99128": [
+    "Errores ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "11411221df5d33b9": "Capturado por Exploro",
+  "c1b1029c8abd26cf": "Informe del agente",
+  "bb72ddb966a5d1f7": "Resultado de la repetición",
+  "7eb80946b0a44183": "Detalles de la evidencia",
+  "002495e960d12559": "Con errores",
+  "6a217935a928c209": [
+    "Intento ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "c24d0245a667a4f6": "Repetición de regresión",
+  "734e6a5308975f61": "Aún no hay resultados. Aparecen aquí a medida que el agente los registra.",
+  "f8129062800676b2": "Cargando resultados…",
+  "2f18393b73e04a21": "Abrir evidencias",
+  "b5cfde5c7ded4676": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " con fallo"
+  ],
+  "2eb1cb43672254ea": "Evidencias",
+  "6e455f1ccebb33e4": "Abrir pruebas del test",
+  "ffd3cdd328e21c9d": "Copiar",
+  "09eee2a09293de81": "Mostrar captura de pantalla",
+  "d2f11845906400a8": "Ocultar captura de pantalla",
+  "3c41b529396d0117": "No se pudo copiar. Selecciona el texto y cópialo tú.",
+  "55548e72d8e036fc": "Creando el informe…",
+  "e2056b1768afcf6a": "Este informe no tiene pasos del navegador registrados.",
+  "2e1ddd86ab7b2ac8": [
+    "Pasos omitidos para acortar el informe:",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Comprueba que no falte ninguna preparación necesaria."
+  ],
+  "0577c414de5cbab9": "Comprueba que no haya datos privados antes de compartirlo. Los pasos pueden estar incompletos: solo se registran las acciones del navegador que el agente completó.",
+  "5446f30bcddb40b5": "Vista previa del informe de error",
+  "b194fa929715055d": "Copiar informe de error",
+  "abc4e9d4e8fab7b9": "Markdown del informe de error",
+  "33ce29d51d6aa208": "No se pudo crear el informe de error.",
   "23be753133ae6950": "Hilo",
   "0001ae5846061bb6": "Hilo en {machine}",
   "eef7f4dacbc3c3f2": "Máquina",
@@ -4094,7 +4177,6 @@
   "9e521d450ba8e9ca": "Severity",
   "a108365b7909db29": "Expected",
   "196443263d75117a": "Actual",
-  "8c5799964db00630": "Page",
   "6c8b2393181e094a": "Could not open the evidence folder",
   "be86468fe2d2b7ee": "Could not delete the run",
   "23639293ceace3f1": "Test run",
@@ -4102,16 +4184,7 @@
   "c76d549e463aa0f4": "Running",
   "c8722a1e4c9f20bd": "Más acciones para esta ejecución",
   "16a155b50599c0d1": "No verdicts yet",
-  "f1dd82e649296344": "Steps to reproduce",
   "1565f704197436cd": "No screenshot",
-  "da0e54bd0299c269": [
-    "Video at ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "4da63b6ed172c03c": [
     "Console errors: ",
     {
