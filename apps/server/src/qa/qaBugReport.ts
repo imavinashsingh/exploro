@@ -7,32 +7,26 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
-import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import { threadProvidedSecretsInOrder } from "./providedSecrets.ts";
-import { redactText, redactUrl } from "./qaEvidence.ts";
-import { describeStep, redactValues } from "./qaReplay.ts";
+import type { QaResultErrors } from "./qaErrorLog.ts";
+import { redactUrl, scrubber } from "./qaEvidence.ts";
+import { describeStep } from "./qaReplay.ts";
 import * as QaRuns from "./QaRuns.ts";
 
 const MAX_STEPS = 30;
-const URL_IN_TEXT = /https?:\/\/[^\s<>"'`)\]]+/g;
 const PLACEHOLDER = /\{\{(secret|cred):[^}]*\}\}/g;
 // An email's `@` follows a word character; a handle GitHub would notify does not.
 const MENTION = /(^|[^\w`/.])@([A-Za-z0-9][\w-]*(?:\/[\w.-]+)?)/g;
 
-/** Removes the thread's passwords and the credentials URLs and headers carry. */
-const scrubber = (secrets: ReadonlyArray<string>) => (text: string) =>
-  redactText(
-    redactValues(text, secrets)
+/** The shared scrubbing, with the step log's placeholders put in words. */
+const reportScrubber = (secrets: ReadonlyArray<string>) => {
+  const scrub = scrubber(secrets);
+  return (text: string) =>
+    scrub(text)
       .replaceAll("[hidden]", "[password]")
       .replace(PLACEHOLDER, (_match, kind: string) =>
         kind === "secret" ? "[password]" : "[remembered value]",
-      )
-      .replace(URL_IN_TEXT, (url) => {
-        const redacted = redactUrl(url);
-        // `redactUrl` also normalizes, so keep the original unless it removed something.
-        return redacted.includes("REDACTED") || /\/\/[^/?#]*@/.test(url) ? redacted : url;
-      }),
-  );
+      );
+};
 
 /** Stops pasted text from notifying people or vanishing as an HTML tag on GitHub. */
 const asProse = (text: string) =>
@@ -65,8 +59,9 @@ export function renderBugReport(
   scenario: QaScenario,
   loggedSteps: ReadonlyArray<QaReplayStep> | null,
   secrets: ReadonlyArray<string>,
+  saved: QaResultErrors | null = null,
 ): QaBugReport {
-  const scrub = scrubber(secrets);
+  const scrub = reportScrubber(secrets);
   const prose = (text: string) => asProse(scrub(text));
   const lines = [`## ${prose(scenario.scenario).replace(/\s+/g, " ")}`, ""];
   const section = (heading: string, body: ReadonlyArray<string>) =>
@@ -74,7 +69,8 @@ export function renderBugReport(
 
   if (scenario.severity) lines.push(`**Severity:** ${scenario.severity}`);
   if (scenario.pageUrl) lines.push(`**Page:** ${prose(redactUrl(scenario.pageUrl))}`);
-  if (scenario.severity || scenario.pageUrl) lines.push("");
+  // When the verdict was saved, which can be later than the moment the bug happened.
+  lines.push(`**Recorded at:** ${scenario.recordedAt}`, "");
   if (scenario.expected) section("Expected (agent's report)", [prose(scenario.expected)]);
   if (scenario.actual) section("Actual (agent's report)", [prose(scenario.actual)]);
 
@@ -110,13 +106,15 @@ export function renderBugReport(
   if (otherSteps.length > 0) section(otherHeading, otherSteps);
   if (scenario.note.trim()) section("Agent's notes", [prose(scenario.note)]);
 
-  const requests = scenario.failedRequests.map(
-    (request) =>
-      `${request.status ?? "ERR"} ${request.method} ${scrub(redactUrl(request.url))}${
-        request.errorText ? ` (${scrub(request.errorText)})` : ""
-      }`,
-  );
-  const errors = scenario.consoleErrors.map(scrub);
+  const requests = (saved?.requests ?? scenario.failedRequests).map((request) => {
+    const line = `${request.status ?? "ERR"} ${request.method} ${scrub(redactUrl(request.url))}${
+      request.errorText ? ` (${scrub(request.errorText)})` : ""
+    }`;
+    return request.timestamp ? `${request.timestamp} ${line}` : line;
+  });
+  const errors = saved
+    ? saved.console.map((entry) => `${entry.timestamp} ${scrub(entry.text)}`)
+    : scenario.consoleErrors.map(scrub);
   const counted = (label: string, shown: number, total: number) =>
     total === 0 ? `${label}: none` : `${label} (${shown} of ${total} shown):`;
   section("Errors since the previous verdict", [
@@ -136,7 +134,6 @@ export function renderBugReport(
 
 export const buildBugReport = Effect.fn("QaBugReport.build")(function* (input: QaBugReportInput) {
   const qaRuns = yield* QaRuns.QaRuns;
-  const threads = yield* ThreadManagementService.ThreadManagementService;
   const run = (yield* qaRuns.list(input.threadId)).find(
     (candidate) => candidate.runId === input.runId,
   );
@@ -145,11 +142,7 @@ export const buildBugReport = Effect.fn("QaBugReport.build")(function* (input: Q
     return yield* new QaRunError({ message: "That scenario no longer exists." });
   }
   // Without the passwords the report could leak one, so a failed read fails the report.
-  const secrets = yield* threadProvidedSecretsInOrder(threads, input.threadId).pipe(
-    Effect.mapError(
-      (cause) => new QaRunError({ message: "Could not read the test's thread.", cause }),
-    ),
-  );
+  const secrets = yield* qaRuns.secretsFor(input.threadId);
   const { stepCount } = scenario;
   // A replay logs no steps, and a log shorter than the verdict's position has lost some.
   const loggedSteps =
@@ -159,5 +152,5 @@ export const buildBugReport = Effect.fn("QaBugReport.build")(function* (input: Q
           Effect.map((steps) => (steps.length < stepCount ? null : steps.slice(0, stepCount))),
           Effect.orElseSucceed(() => null),
         );
-  return renderBugReport(scenario, loggedSteps, secrets);
+  return renderBugReport(scenario, loggedSteps, secrets, yield* qaRuns.readErrors(run, scenario));
 });

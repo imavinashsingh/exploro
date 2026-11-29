@@ -35,6 +35,32 @@
     }
   ],
   "11411221df5d33b9": "Capturé par Exploro",
+  "1031b5965478bf42": "Corrigé",
+  "fa487c610a5fb62a": "Balisage Jira Server / Data Center",
+  "303d1854702c4091": "Copier le texte GitHub",
+  "9d6d7ba0cea00fcd": "Copier le texte Jira",
+  "08a265a7da2de3b4": "Télécharger le lot",
+  "32fee767909710b2": "Le texte Jira utilise le balisage Jira Server / Data Center. Les captures peuvent montrer des données privées : vérifiez avant de partager.",
+  "61722326d155cf58": "Impossible de charger les fichiers du ticket. Réessayez.",
+  "6aa26f751ca51842": [
+    "Corrigé par le résultat ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Celui-ci ne compte pas."
+  ],
+  "16b5f534d0d482ad": "Impossible de créer le ZIP. Réessayez.",
+  "d6ab4a7f791b0918": "Télécharger le ZIP",
+  "78d8d82685b5755d": [
+    "Enregistré le ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "c1b1029c8abd26cf": "Rapport de l’agent",
   "bb72ddb966a5d1f7": "Résultat de la relecture",
   "7eb80946b0a44183": "Détails de la preuve",

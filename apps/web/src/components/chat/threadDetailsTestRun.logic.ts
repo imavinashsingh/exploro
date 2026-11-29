@@ -1,4 +1,4 @@
-import { QA_VERDICTS, type QaRun, type QaVerdict } from "@t3tools/contracts";
+import { currentQaScenarios, QA_VERDICTS, type QaRun, type QaVerdict } from "@t3tools/contracts";
 
 export const VERDICT_BADGE_VARIANT = {
   PASS: "success",
@@ -12,7 +12,8 @@ export const VERDICT_BADGE_VARIANT = {
 export function verdictSummary(run: Pick<QaRun, "scenarios">) {
   return QA_VERDICTS.map((verdict) => ({
     verdict,
-    count: run.scenarios.filter((scenario) => scenario.verdict === verdict).length,
+    count: currentQaScenarios(run.scenarios).filter((scenario) => scenario.verdict === verdict)
+      .length,
   })).filter((entry) => entry.count > 0);
 }
 
@@ -26,4 +27,12 @@ export function runStartedLabel(run: Pick<QaRun, "startedAt">): string {
   return Number.isNaN(started.getTime())
     ? run.startedAt
     : started.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** When a verdict was saved, to the second so it can be matched against server logs. */
+export function recordedAtLabel(recordedAt: string): string {
+  const recorded = new Date(recordedAt);
+  return Number.isNaN(recorded.getTime())
+    ? recordedAt
+    : recorded.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" });
 }

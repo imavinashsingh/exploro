@@ -133,6 +133,9 @@ it.effect("preview_open navigates the opened tab to a dev server in one tool cal
         Layer.mock(QaRecorder.QaRecorder)({
           browserOpened: () => Effect.void,
           stepPerformed: (_threadId, step) => Effect.sync(() => void loggedSteps.push(step)),
+          rememberSecret: () => Effect.void,
+          actionPerformed: () => Effect.void,
+          notesFor: () => Effect.succeed(null),
         }),
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(QaCredentials.QaCredentials)({}),
@@ -251,6 +254,9 @@ it.effect("preview_act types a secretRef's value unseen and consumes it once", (
         liveThreadsLayer,
         Layer.mock(QaRecorder.QaRecorder)({
           stepPerformed: (_threadId, step) => Effect.sync(() => void loggedSteps.push(step)),
+          rememberSecret: () => Effect.void,
+          actionPerformed: () => Effect.void,
+          notesFor: () => Effect.succeed(null),
         }),
         secretRequestsLayer(),
         Layer.mock(QaCredentials.QaCredentials)({

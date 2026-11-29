@@ -8,6 +8,8 @@ const TEST_EXCLUDE = [
   "**/.repos/**",
   "**/.t3/**",
   "**/.exploro/**",
+  // Agent worktrees are other checkouts, often without installed packages.
+  "**/.claude/**",
   "**/node_modules/**",
   "**/dist/**",
   "**/dist-electron/**",
@@ -187,6 +189,8 @@ export default defineConfig({
       "dist",
       "dist-electron",
       "node_modules",
+      // Another agent tool's local folder.
+      ".kilo/**",
       "pnpm-lock.yaml",
       "*.tsbuildinfo",
       "**/routeTree.gen.ts",

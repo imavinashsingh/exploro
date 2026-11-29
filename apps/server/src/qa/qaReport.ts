@@ -1,4 +1,13 @@
-import { QA_VERDICTS, type QaRun, type QaScenario, type QaVerdict } from "@t3tools/contracts";
+import {
+  currentQaScenarios,
+  QA_VERDICTS,
+  type QaRun,
+  type QaScenario,
+  type QaVerdict,
+} from "@t3tools/contracts";
+
+import type { QaActionEntry } from "./qaActionLog.ts";
+import { type QaResultErrors, requestLine, resultErrors } from "./qaErrorLog.ts";
 
 export const QA_VIDEO_FILE = "session.webm";
 
@@ -7,7 +16,7 @@ function verdictCounts(run: Pick<QaRun, "scenarios">): Record<QaVerdict, number>
     QaVerdict,
     number
   >;
-  for (const scenario of run.scenarios) counts[scenario.verdict] += 1;
+  for (const scenario of currentQaScenarios(run.scenarios)) counts[scenario.verdict] += 1;
   return counts;
 }
 
@@ -39,10 +48,42 @@ const visualImages = (visual: NonNullable<QaScenario["visual"]>) =>
     ["Difference", visual.diffPath],
   ].filter((image): image is [string, string] => image[1] !== null);
 
-function markdownScenario(scenario: QaScenario): string {
+/** A result's saved errors, or what an older run kept in the result itself. */
+const errorsOf = (scenario: QaScenario, saved: QaResultErrors | null): QaResultErrors =>
+  saved ?? {
+    ...resultErrors(
+      scenario.consoleErrors.map((text) => ({ timestamp: "", text })),
+      scenario.failedRequests.map((request) => ({
+        ...request,
+        timestamp: request.timestamp ?? "",
+      })),
+      0,
+    ),
+    consoleLeftOut: Math.max(0, scenario.consoleErrorCount - scenario.consoleErrors.length),
+    requestsLeftOut: Math.max(0, scenario.failedRequestCount - scenario.failedRequests.length),
+  };
+
+const timed = (timestamp: string, text: string) => (timestamp ? `${timestamp} ${text}` : text);
+const consoleLines = (errors: QaResultErrors) =>
+  errors.console.map((entry) => timed(entry.timestamp, entry.text.replace(/\s+/g, " ")));
+const requestLines = (errors: QaResultErrors) =>
+  errors.requests.map((request) => timed(request.timestamp, requestLine(request)));
+
+/** "62 (12 earlier left out)", so a shortened list never reads as the whole one. */
+const total = (shown: number, leftOut: number) =>
+  leftOut === 0 ? String(shown) : `${shown + leftOut} (${leftOut} earlier left out)`;
+const lostNote = (lost: number) => (lost === 0 ? null : `${lost} more errors could not be kept.`);
+const ERRORS_NOTE =
+  "Errors are those since the previous result. That does not show they caused it.";
+
+function markdownScenario(scenario: QaScenario, saved: QaResultErrors | null): string {
+  const errors = errorsOf(scenario, saved);
   const lines = [`### ${scenario.index + 1}. ${scenario.scenario}: ${scenario.verdict}`, ""];
+  if (scenario.supersededBy !== null)
+    lines.push(`> Corrected by result ${scenario.supersededBy + 1}; this one does not count.`, "");
   if (scenario.downgradeReason) lines.push(`> ${scenario.downgradeReason}`, "");
   lines.push(scenario.note, "");
+  lines.push(`- **Recorded at:** ${scenario.recordedAt}`);
   if (scenario.severity) lines.push(`- **Severity:** ${scenario.severity}`);
   if (scenario.expected) lines.push(`- **Expected:** ${scenario.expected}`);
   if (scenario.actual) lines.push(`- **Actual:** ${scenario.actual}`);
@@ -51,9 +92,15 @@ function markdownScenario(scenario: QaScenario): string {
     lines.push(`- **Video:** ${formatVideoOffset(scenario.videoOffsetMs)}`);
   }
   lines.push(
-    `- **Console errors:** ${scenario.consoleErrorCount}`,
-    `- **Failed requests:** ${scenario.failedRequestCount}`,
+    `- **Console errors:** ${total(errors.console.length, errors.consoleLeftOut)}`,
+    ...consoleLines(errors).map((line) => `  - \`${line.replaceAll("`", "'")}\``),
+    `- **Failed requests:** ${total(errors.requests.length, errors.requestsLeftOut)}`,
+    ...requestLines(errors).map((line) => `  - \`${line.replaceAll("`", "'")}\``),
   );
+  const lost = lostNote(errors.lost);
+  if (lost !== null) lines.push(`- ${lost}`);
+  if (scenario.screenshotAt !== null)
+    lines.push(`- **Screenshot taken:** ${scenario.screenshotAt}`);
   if (scenario.steps.length > 0) {
     lines.push("", "Steps:", "", ...scenario.steps.map((step, index) => `${index + 1}. ${step}`));
   }
@@ -68,7 +115,156 @@ function markdownScenario(scenario: QaScenario): string {
   return lines.join("\n");
 }
 
-export function renderMarkdownReport(run: QaRun): string {
+const ACTIONS_NOTE = "Recorded by Exploro from the agent's browser actions.";
+
+/** The first address the run opened, which its steps start from. */
+const startingPage = (actions: ReadonlyArray<QaActionEntry>) =>
+  actions.find((action) => action.description.startsWith("Open "))?.description.slice(5) ?? null;
+
+const actionLine = (action: QaActionEntry) =>
+  `${action.timestamp} ${action.error === null ? "" : "FAILED: "}${action.description}${
+    action.error === null ? "" : ` (${action.error})`
+  }`;
+
+/** The results recorded right after the action at `position`, counted from 1. */
+const resultsAfter = (run: QaRun, position: number) =>
+  run.scenarios
+    .filter((scenario) => scenario.actionCount === position)
+    .map((scenario) => `Result ${scenario.index + 1} recorded: ${scenario.verdict}`);
+
+function markdownActions(run: QaRun, actions: ReadonlyArray<QaActionEntry>): Array<string> {
+  if (actions.length === 0) return [];
+  const start = startingPage(actions);
+  return [
+    "## Browser actions",
+    "",
+    ACTIONS_NOTE,
+    "",
+    ...(start === null ? [] : [`Starting page: ${start}`, ""]),
+    ...actions.flatMap((action, index) => [
+      `${index + 1}. ${actionLine(action).replace(/\s+/g, " ")}`,
+      ...(action.screenshot === null
+        ? []
+        : [`   ![After the failure](evidence/${action.screenshot})`]),
+      ...resultsAfter(run, index + 1).map((result) => `   - ${result}`),
+    ]),
+    "",
+  ];
+}
+
+const TAKEOVER_NOTE =
+  "While the tester controlled the browser, their clicks and typing were not recorded, so the steps have a gap.";
+
+/** Each takeover in words: when it ran and what failed during it. */
+function takeoverLines(run: QaRun, errors: ReadonlyArray<QaResultErrors | null>) {
+  return run.takeovers.map((takeover, index) => {
+    const saved = errors[index] ?? null;
+    return {
+      title: `${takeover.startedAt} to ${takeover.endedAt ?? "an end that was not recorded"}`,
+      errors: saved === null ? [] : [...consoleLines(saved), ...requestLines(saved)],
+    };
+  });
+}
+
+function markdownTakeovers(run: QaRun, errors: ReadonlyArray<QaResultErrors | null>) {
+  if (run.takeovers.length === 0) return [];
+  return [
+    "## Takeovers",
+    "",
+    TAKEOVER_NOTE,
+    "",
+    ...takeoverLines(run, errors).flatMap((takeover) => [
+      `- ${takeover.title}`,
+      ...takeover.errors.map((line) => `  - \`${line.replaceAll("`", "'")}\``),
+    ]),
+    "",
+  ];
+}
+
+function htmlTakeovers(run: QaRun, errors: ReadonlyArray<QaResultErrors | null>) {
+  if (run.takeovers.length === 0) return "";
+  const items = takeoverLines(run, errors).map(
+    (takeover) =>
+      `<li>${escapeHtml(takeover.title)}${
+        takeover.errors.length === 0 ? "" : `<pre>${escapeHtml(takeover.errors.join("\n"))}</pre>`
+      }</li>`,
+  );
+  return `<h2>Takeovers</h2>
+<p class="note">${TAKEOVER_NOTE}</p>
+<ul>${items.join("")}</ul>`;
+}
+
+function htmlActions(
+  run: QaRun,
+  actions: ReadonlyArray<QaActionEntry>,
+  imageBase64: (path: string) => string | null,
+): string {
+  if (actions.length === 0) return "";
+  const start = startingPage(actions);
+  const items = actions.map((action, index) => {
+    const data = action.screenshot === null ? null : imageBase64(action.screenshot);
+    const picture =
+      data === null ? "" : `<br><img alt="After the failure" src="data:image/png;base64,${data}">`;
+    const results = resultsAfter(run, index + 1)
+      .map((result) => `<br><strong>${escapeHtml(result)}</strong>`)
+      .join("");
+    return `<li>${escapeHtml(actionLine(action))}${picture}${results}</li>`;
+  });
+  return `<h2>Browser actions</h2>
+<p class="note">${escapeHtml(ACTIONS_NOTE)}</p>
+${start === null ? "" : `<p>Starting page: ${escapeHtml(start)}</p>`}
+<ol>${items.join("")}</ol>`;
+}
+
+/** What the run changed in the project's notes, with old and new text. */
+function noteLines(run: QaRun): Array<string> {
+  const notes = run.notes;
+  if (notes === null) return [];
+  const described = notes.changes.map((change) => {
+    const label = {
+      added: "Added",
+      changed: "Changed",
+      removed: "Removed",
+      confirmed: "Confirmed",
+    }[change.kind];
+    const text =
+      change.kind === "changed"
+        ? `${change.before} → ${change.after}`
+        : (change.after ?? change.before);
+    return `${label} ${change.id}: ${text}`;
+  });
+  return [
+    ...(notes.submitted
+      ? described.length === 0
+        ? ["No notes changed."]
+        : described
+      : ["The agent did not submit what it learned, so nothing was saved from this run."]),
+    ...notes.refused.map((reason) => `Not saved. ${reason}`),
+    ...notes.changedOutside.map(
+      (when) =>
+        `The notes file was changed outside Exploro ${when === "before" ? "before" : "during"} the run.`,
+    ),
+  ];
+}
+
+const markdownNotes = (run: QaRun) => {
+  const lines = noteLines(run);
+  return lines.length === 0 ? [] : ["## App notes", "", ...lines.map((line) => `- ${line}`), ""];
+};
+
+const htmlNotes = (run: QaRun) => {
+  const lines = noteLines(run);
+  return lines.length === 0
+    ? ""
+    : `<h2>App notes</h2><ul>${lines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`;
+};
+
+export function renderMarkdownReport(
+  run: QaRun,
+  errorsFor: (index: number) => QaResultErrors | null = () => null,
+  actions: ReadonlyArray<QaActionEntry> = [],
+  takeovers: ReadonlyArray<QaResultErrors | null> = [],
+): string {
   const counts = verdictCounts(run);
   const summary = QA_VERDICTS.map((verdict) => `${verdict} ${counts[verdict]}`).join(" · ");
   return [
@@ -86,8 +282,15 @@ export function renderMarkdownReport(run: QaRun): string {
     "",
     run.scenarios.length === 0
       ? "No scenarios were recorded."
-      : run.scenarios.map(markdownScenario).join("\n\n"),
+      : run.scenarios
+          .map((scenario) => markdownScenario(scenario, errorsFor(scenario.index)))
+          .join("\n\n"),
     "",
+    ERRORS_NOTE,
+    "",
+    ...markdownActions(run, actions),
+    ...markdownTakeovers(run, takeovers),
+    ...markdownNotes(run),
   ].join("\n");
 }
 
@@ -115,7 +318,9 @@ function htmlScenario(
   scenario: QaScenario,
   imageBase64: (path: string) => string | null,
   hasVideo: boolean,
+  saved: QaResultErrors | null,
 ): string {
+  const errors = errorsOf(scenario, saved);
   const screenshot = scenario.screenshotPath ? imageBase64(scenario.screenshotPath) : null;
   const visual = scenario.visual
     ? `<p><strong>Visual:</strong> ${escapeHtml(describeVisual(scenario.visual))}</p>
@@ -128,13 +333,17 @@ function htmlScenario(
         })
         .join("")}</div>`
     : "";
+  const requests = requestLines(errors);
+  const consoleText = consoleLines(errors);
+  const lost = lostNote(errors.lost);
   const facts = [
+    ["Recorded at", scenario.recordedAt],
     scenario.severity ? ["Severity", scenario.severity] : null,
     scenario.expected ? ["Expected", scenario.expected] : null,
     scenario.actual ? ["Actual", scenario.actual] : null,
     scenario.pageUrl ? ["Page", scenario.pageUrl] : null,
-    ["Console errors", String(scenario.consoleErrorCount)],
-    ["Failed requests", String(scenario.failedRequestCount)],
+    ["Console errors", total(errors.console.length, errors.consoleLeftOut)],
+    ["Failed requests", total(errors.requests.length, errors.requestsLeftOut)],
   ].filter((fact): fact is [string, string] => fact !== null);
   const video =
     hasVideo && scenario.videoOffsetMs !== null
@@ -142,11 +351,18 @@ function htmlScenario(
       : "";
   return `<section class="scenario">
 <h3><span class="verdict" style="background:${VERDICT_COLORS[scenario.verdict]}">${scenario.verdict}</span> ${scenario.index + 1}. ${escapeHtml(scenario.scenario)}</h3>
+${
+  scenario.supersededBy === null
+    ? ""
+    : `<p class="note">Corrected by result ${scenario.supersededBy + 1}; this one does not count.</p>`
+}
 ${scenario.downgradeReason ? `<p class="note">${escapeHtml(scenario.downgradeReason)}</p>` : ""}
 <p>${escapeHtml(scenario.note)}</p>
 <dl>${facts.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join("")}</dl>
 ${scenario.steps.length > 0 ? `<ol>${scenario.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>` : ""}
-${scenario.consoleErrors.length > 0 ? `<pre>${escapeHtml(scenario.consoleErrors.join("\n"))}</pre>` : ""}
+${requests.length > 0 ? `<pre>${escapeHtml(requests.join("\n"))}</pre>` : ""}
+${consoleText.length > 0 ? `<pre>${escapeHtml(consoleText.join("\n"))}</pre>` : ""}
+${lost === null ? "" : `<p class="note">${lost}</p>`}
 ${video}
 ${screenshot ? `<img alt="${escapeHtml(scenario.scenario)}" src="data:image/png;base64,${screenshot}">` : ""}
 ${visual}
@@ -154,7 +370,13 @@ ${visual}
 }
 
 /** Self-contained: screenshots are inlined, the video is the file beside the report. */
-export function renderHtmlReport(run: QaRun, imageBase64: (path: string) => string | null): string {
+export function renderHtmlReport(
+  run: QaRun,
+  imageBase64: (path: string) => string | null,
+  errorsFor: (index: number) => QaResultErrors | null = () => null,
+  actions: ReadonlyArray<QaActionEntry> = [],
+  takeovers: ReadonlyArray<QaResultErrors | null> = [],
+): string {
   const counts = verdictCounts(run);
   const title = `QA report${run.site ? `: ${run.site}` : ""}`;
   return `<!doctype html>
@@ -185,9 +407,15 @@ ${
   run.scenarios.length === 0
     ? "<p>No scenarios were recorded.</p>"
     : run.scenarios
-        .map((scenario) => htmlScenario(scenario, imageBase64, run.video !== null))
+        .map((scenario) =>
+          htmlScenario(scenario, imageBase64, run.video !== null, errorsFor(scenario.index)),
+        )
         .join("\n")
 }
+<p class="note">${ERRORS_NOTE}</p>
+${htmlActions(run, actions, imageBase64)}
+${htmlTakeovers(run, takeovers)}
+${htmlNotes(run)}
 </body></html>
 `;
 }

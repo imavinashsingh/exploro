@@ -30,6 +30,44 @@ export function qaSiteOrigin(url: string): string | null {
 
 const QaText = (max: number) => Schema.String.check(Schema.isMaxLength(max));
 
+export const QaNoteSection = Schema.Literals(["about", "routes", "workflows", "quirks"]);
+export type QaNoteSection = typeof QaNoteSection.Type;
+
+/** One thing a run learned about the app, for later runs. */
+export const QaLearned = Schema.Struct({
+  op: Schema.Literals(["add", "update", "remove", "confirm"]),
+  /** The note to update, remove or confirm. */
+  id: Schema.optional(Schema.String.check(Schema.isMaxLength(40))),
+  /** Required to add. */
+  section: Schema.optional(QaNoteSection),
+  /** What a later run should know or do differently. */
+  text: Schema.optional(Schema.String.check(Schema.isMaxLength(300))),
+  /** The page's address, when the note is about one. */
+  page: Schema.optional(Schema.String.check(Schema.isMaxLength(500))),
+  /** The user told you this; you did not observe it. */
+  userSaid: Schema.optional(Schema.Boolean),
+});
+export type QaLearned = typeof QaLearned.Type;
+
+export const QaNoteChange = Schema.Struct({
+  kind: Schema.Literals(["added", "changed", "removed", "confirmed"]),
+  id: Schema.String,
+  before: Schema.NullOr(Schema.String),
+  after: Schema.NullOr(Schema.String),
+});
+export type QaNoteChange = typeof QaNoteChange.Type;
+
+/** What happened to the project's app notes during a run. */
+export const QaRunNotes = Schema.Struct({
+  /** Whether the agent said what it learned, even if that was nothing. */
+  submitted: Schema.Boolean,
+  changes: Schema.Array(QaNoteChange),
+  refused: Schema.Array(Schema.String),
+  /** When the notes file was found changed by something other than Exploro. */
+  changedOutside: Schema.Array(Schema.Literals(["before", "during"])),
+});
+export type QaRunNotes = typeof QaRunNotes.Type;
+
 /** What the agent reports for one scenario; the server adds the evidence. */
 export const QaEvidenceRecordInput = Schema.Struct({
   scenario: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
@@ -39,6 +77,8 @@ export const QaEvidenceRecordInput = Schema.Struct({
   actual: Schema.optional(QaText(2000)),
   severity: Schema.optional(QaBugSeverity),
   steps: Schema.optional(Schema.Array(QaText(500)).check(Schema.isMaxLength(30))),
+  /** The result in this run that this one corrects, by its index. */
+  supersedes: Schema.optional(NonNegativeInt),
   /** What proves the verdict, checked against the live page before it is saved. */
   checks: Schema.optional(Schema.Array(PreviewAutomationAssertion).check(Schema.isMaxLength(10))),
 });
@@ -49,6 +89,7 @@ export const QaFailedRequest = Schema.Struct({
   url: Schema.String,
   status: Schema.NullOr(Schema.Number),
   errorText: Schema.optional(Schema.String),
+  timestamp: Schema.optional(Schema.String),
 });
 export type QaFailedRequest = typeof QaFailedRequest.Type;
 
@@ -147,6 +188,21 @@ export const QaScenario = Schema.Struct({
   screenshotPath: Schema.NullOr(Schema.String),
   consolePath: Schema.NullOr(Schema.String),
   networkPath: Schema.NullOr(Schema.String),
+  /** The later result that corrected this one; it no longer counts. */
+  supersededBy: Schema.NullOr(NonNegativeInt).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  /** The files ready to share for a failure, or the note that it was corrected. */
+  issue: Schema.NullOr(
+    Schema.Struct({ githubPath: Schema.String, jiraPath: Schema.String, zipPath: Schema.String }),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  screenshotAt: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  /** How many browser actions the run had logged when this verdict was recorded. */
+  actionCount: NonNegativeInt.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
+  /** The errors since the previous result, newest 50 of each; null for older runs. */
+  errorsPath: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  /** The last number of the run's error log this result covers. */
+  errorSeq: NonNegativeInt.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
   consoleErrorCount: NonNegativeInt,
   failedRequestCount: NonNegativeInt,
   /** The first few, so the panel can show them without reading the log files. */
@@ -160,11 +216,29 @@ export const QaScenario = Schema.Struct({
 });
 export type QaScenario = typeof QaScenario.Type;
 
+/** The results that count: every one no later result corrected. */
+export const currentQaScenarios = <A extends Pick<QaScenario, "supersededBy">>(
+  scenarios: ReadonlyArray<A>,
+) => scenarios.filter((scenario) => (scenario.supersededBy ?? null) === null);
+
 export const QaRunVideo = Schema.Struct({
   path: Schema.String,
   sizeBytes: NonNegativeInt,
 });
 export type QaRunVideo = typeof QaRunVideo.Type;
+
+/** A stretch the tester controlled the browser. Their clicks and typing are not recorded. */
+export const QaTakeover = Schema.Struct({
+  tabId: Schema.String,
+  startedAt: Schema.String,
+  /** Null while it lasts, or when a restart lost its end. */
+  endedAt: Schema.NullOr(Schema.String),
+  /** The errors seen during it, newest 50 of each. */
+  errorsPath: Schema.NullOr(Schema.String),
+  /** The run's error log number when it started. */
+  startSeq: NonNegativeInt,
+});
+export type QaTakeover = typeof QaTakeover.Type;
 
 export const QaSuiteId = QaRunId;
 export type QaSuiteId = typeof QaSuiteId.Type;
@@ -192,6 +266,9 @@ export const QaRun = Schema.Struct({
   finishedAt: Schema.NullOr(Schema.String),
   dir: Schema.String,
   scenarios: Schema.Array(QaScenario),
+  /** Null for runs without project notes. */
+  notes: Schema.NullOr(QaRunNotes).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  takeovers: Schema.Array(QaTakeover).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   recordingStartedAt: Schema.NullOr(Schema.String),
   video: Schema.NullOr(QaRunVideo),
   /** Why there is no video, so a report never leaves it out silently. */

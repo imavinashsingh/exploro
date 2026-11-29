@@ -1,4 +1,9 @@
-import type { QaRun, QaScenario, QaVerdict } from "@t3tools/contracts";
+import {
+  currentQaScenarios,
+  type QaRun,
+  type QaScenario,
+  type QaVerdict,
+} from "@t3tools/contracts";
 
 export interface EvidenceEntry {
   readonly run: QaRun;
@@ -33,9 +38,13 @@ const VERDICT_ORDER: Readonly<Record<QaVerdict, number>> = {
 
 /** Scenarios needing attention first, otherwise in the order they were recorded. */
 const byAttention = (scenarios: ReadonlyArray<QaScenario>) =>
-  scenarios.toSorted((left, right) => VERDICT_ORDER[left.verdict] - VERDICT_ORDER[right.verdict]);
+  scenarios.toSorted((left, right) => rank(left) - rank(right));
 
-const needsAttention = (scenario: QaScenario) => VERDICT_ORDER[scenario.verdict] < 3;
+/** A corrected result goes last and asks for nothing. */
+const rank = (scenario: QaScenario) =>
+  (scenario.supersededBy ?? null) === null ? VERDICT_ORDER[scenario.verdict] : 5;
+
+const needsAttention = (scenario: QaScenario) => rank(scenario) < 3;
 
 /** The run and scenario to show; the scenario is null while the run has no results. */
 export function evidenceView(
@@ -76,7 +85,7 @@ export function listedScenarios(
 }
 
 export const failureCount = (run: QaRun | undefined) =>
-  run?.scenarios.filter((scenario) => scenario.verdict === "FAIL").length ?? 0;
+  currentQaScenarios(run?.scenarios ?? []).filter((scenario) => scenario.verdict === "FAIL").length;
 
 /** A pass whose evidence still shows errors, which deserves a second look. */
 export const passedWithErrors = (scenario: QaScenario) =>

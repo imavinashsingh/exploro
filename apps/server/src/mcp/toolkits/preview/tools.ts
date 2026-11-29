@@ -88,7 +88,11 @@ const PreviewOpenTool = browserTool(
       (fields) => ({ ...fields, target: Schema.optional(EnvironmentPortTarget) }),
       { unsafePreserveChecks: true },
     ),
-    success: PreviewAutomationStatus,
+    success: Schema.Struct({
+      ...PreviewAutomationStatus.fields,
+      /** Notes earlier QA runs saved about this project's app. */
+      appNotes: Schema.optional(Schema.String),
+    }),
     failure: PreviewToolFailure,
     dependencies: loggingDependencies,
   })

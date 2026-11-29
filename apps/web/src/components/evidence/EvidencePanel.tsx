@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
+  currentQaScenarios,
   type QaRun,
   type QaScenario,
   type QaVerdict,
@@ -77,7 +78,8 @@ function AttemptName(props: { readonly entry: EvidenceEntry }) {
 function RunTotals(props: { readonly run: QaRun }) {
   const gt = useGT();
   const count = (verdict: QaVerdict) =>
-    props.run.scenarios.filter((scenario) => scenario.verdict === verdict).length;
+    currentQaScenarios(props.run.scenarios).filter((scenario) => scenario.verdict === verdict)
+      .length;
   const totals = (
     [
       ["PASS", gt("{count} passed", { count: count("PASS") })],
@@ -144,6 +146,11 @@ function ScenarioRow(props: {
           <span className="flex shrink-0 items-center gap-1 text-2xs text-warning-foreground">
             <TriangleAlertIcon aria-hidden className="size-3" />
             <T>Has errors</T>
+          </span>
+        ) : null}
+        {scenario.supersededBy !== null ? (
+          <span className="shrink-0 text-2xs text-muted-foreground">
+            <T>Corrected</T>
           </span>
         ) : null}
         {scenario.verdict === "PASS" ? null : (
@@ -295,7 +302,7 @@ export function EvidencePanel(props: { readonly threadRef: ScopedThreadRef }) {
             <h3 className="m-0 min-w-40 flex-1 text-sm font-medium break-words">
               {scenario.scenario}
             </h3>
-            {scenario.verdict === "FAIL" ? (
+            {scenario.verdict === "FAIL" && scenario.supersededBy === null ? (
               <ThreadDetailsBugReport
                 key={`${run.runId}:${scenario.index}`}
                 environmentId={environmentId}

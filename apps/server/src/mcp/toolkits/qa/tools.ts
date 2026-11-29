@@ -3,6 +3,8 @@ import {
   PreviewAutomationError,
   PreviewTabId,
   QaEvidenceRecordInput,
+  QaLearned,
+  QaNoteChange,
   QaRun,
   QaRunError,
   QaRunId,
@@ -34,7 +36,7 @@ const failure = Schema.Union([PreviewAutomationError, OrchestratorMcpFailure, Qa
 
 const QaEvidenceRecordTool = Tool.make("qa_evidence_record", {
   description:
-    "Record one scenario's verdict with evidence. Takes a full screenshot of the tab and saves its console and network logs to this run's evidence folder. Call it once per verdict, right after you observed the result, while the page still shows it. A PASS or FAIL without a screenshot is stored as INCONCLUSIVE. For a FAIL, give `expected`, `actual`, `severity` and `steps` so it reads as a bug report. For a PASS, give `checks` that prove it (textVisible, urlIncludes, elementVisible or valueEquals with `locator='aria-ref=<ref>'`): each is checked on the live page now, and only those that hold are kept, so the run can be replayed later without a model. `droppedChecks` says which did not hold.",
+    "Record one scenario's verdict with evidence. Takes a full screenshot of the tab and saves its console and network logs to this run's evidence folder. Call it once per verdict, right after you observed the result, while the page still shows it. A PASS or FAIL without a screenshot is stored as INCONCLUSIVE. For a FAIL, give `expected`, `actual`, `severity` and `steps` so it reads as a bug report. For a PASS, give `checks` that prove it (textVisible, urlIncludes, elementVisible or valueEquals with `locator='aria-ref=<ref>'`): each is checked on the live page now, and only those that hold are kept, so the run can be replayed later without a model. `droppedChecks` says which did not hold. To correct a verdict, pass `supersedes` with the wrong result's `index`.",
   parameters: Schema.Struct({
     ...QaEvidenceRecordInput.fields,
     tabId: Schema.optional(PreviewTabId),
@@ -64,8 +66,17 @@ const QaRunStartTool = Tool.make("qa_run_start", {
 
 const QaReportFinishTool = Tool.make("qa_report_finish", {
   description:
-    "Finish this QA run: stop its video and write report.md and report.html to the run folder. Call it once after your last verdict. The run also finishes on its own when your turn ends.",
-  success: Schema.Struct({ run: Schema.NullOr(QaRun) }),
+    "Finish this QA run: stop its video and write report.md and report.html to the run folder. Call it once after your last verdict. The run also finishes on its own when your turn ends, but then nothing is learned. `learned` saves how to use the app for later runs: where features are, workflow steps and unusual controls. Never what testing showed, verdicts, passwords or sign-in steps. Use an empty list when there is nothing reusable. Call again after the run finished to save a later correction.",
+  parameters: Schema.Struct({
+    learned: Schema.Array(QaLearned).check(Schema.isMaxLength(30)),
+  }),
+  success: Schema.Struct({
+    run: Schema.NullOr(QaRun),
+    notes: Schema.Struct({
+      changes: Schema.Array(QaNoteChange),
+      refused: Schema.Array(Schema.String),
+    }),
+  }),
   failure,
   dependencies,
 })

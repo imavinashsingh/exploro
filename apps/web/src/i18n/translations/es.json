@@ -35,6 +35,32 @@
     }
   ],
   "11411221df5d33b9": "Capturado por Exploro",
+  "1031b5965478bf42": "Corregido",
+  "fa487c610a5fb62a": "Marcado de Jira Server / Data Center",
+  "303d1854702c4091": "Copiar texto para GitHub",
+  "9d6d7ba0cea00fcd": "Copiar texto para Jira",
+  "08a265a7da2de3b4": "Descargar paquete",
+  "32fee767909710b2": "El texto de Jira usa el marcado de Jira Server / Data Center. Las capturas pueden mostrar datos privados; revísalas antes de compartir.",
+  "61722326d155cf58": "No se pudieron cargar los archivos de la incidencia. Inténtalo de nuevo.",
+  "6aa26f751ca51842": [
+    "Corregido por el resultado ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Este no cuenta."
+  ],
+  "16b5f534d0d482ad": "No se pudo crear el ZIP. Inténtalo de nuevo.",
+  "d6ab4a7f791b0918": "Descargar ZIP",
+  "78d8d82685b5755d": [
+    "Registrado el ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "c1b1029c8abd26cf": "Informe del agente",
   "bb72ddb966a5d1f7": "Resultado de la repetición",
   "7eb80946b0a44183": "Detalles de la evidencia",

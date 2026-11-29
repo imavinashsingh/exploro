@@ -91,6 +91,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as PreviewAutomationBroker from "../mcp/PreviewAutomationBroker.ts";
 import * as DesktopBrowserChannel from "./DesktopBrowserChannel.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
+import * as PreviewDiagnostics from "./PreviewDiagnostics.ts";
 import * as PreviewManager from "./Manager.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
@@ -593,6 +594,7 @@ const make = Effect.gen(function* () {
   const previewBrowser = yield* PreviewBrowser.PreviewBrowser;
   const desktopChannel = yield* DesktopBrowserChannel.DesktopBrowserChannel;
   const agentTurns = yield* (yield* PreviewAgentActivity.PreviewAgentActivity).changes;
+  const diagnostics = yield* PreviewDiagnostics.PreviewDiagnostics;
   const runFork = Effect.runForkWith(yield* Effect.context<never>());
   const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
   const runSyncExit = Effect.runSyncExitWith(yield* Effect.context<never>());
@@ -1165,9 +1167,21 @@ const make = Effect.gen(function* () {
     if (!desktop) await recordCopies(cdp);
     page.setDefaultTimeout(NAVIGATION_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
-    const control = new SessionControl(snapshot.automationOwner ?? null, () =>
-      ServerBrowserPage.invalidateRefs(page),
-    );
+    let tabControlled = false;
+    // Every owner change passes here: take, release, a viewer leaving and the tab closing.
+    const control: SessionControl = new SessionControl(snapshot.automationOwner ?? null, () => {
+      ServerBrowserPage.invalidateRefs(page);
+      // Only an agent's tab is taken over; the user's own tabs are theirs all along.
+      const controlled = control.agentId !== null && control.controller !== null;
+      if (controlled === tabControlled) return;
+      tabControlled = controlled;
+      diagnostics.report(ThreadId.make(snapshot.threadId), {
+        kind: "takeover",
+        tabId: snapshot.tabId,
+        controlled,
+        timestamp: new Date().toISOString(),
+      });
+    });
     let pendingFileChooserOffer = Promise.resolve();
     const tab: ServerTab = {
       threadId: ThreadId.make(snapshot.threadId),
@@ -1306,6 +1320,14 @@ const make = Effect.gen(function* () {
     if (adopted) for (const frame of page.frames()) void recordFrameCopies(tab, frame);
     page.on("requestfailed", (request) => {
       const errorText = request.failure()?.errorText ?? "";
+      diagnostics.report(ThreadId.make(tab.threadId), {
+        kind: "request",
+        url: ServerBrowserPage.withoutDataPayload(request.url()),
+        method: request.method(),
+        status: null,
+        errorText,
+        timestamp: new Date().toISOString(),
+      });
       pushBounded(tab.networkEntries, {
         url: ServerBrowserPage.withoutDataPayload(request.url()),
         method: request.method(),
@@ -1345,6 +1367,14 @@ const make = Effect.gen(function* () {
       report(tab, { _tag: "LoadFailed", url, title: "", code, description });
     });
     page.on("response", (response) => {
+      if (response.status() >= 400)
+        diagnostics.report(ThreadId.make(tab.threadId), {
+          kind: "request",
+          url: ServerBrowserPage.withoutDataPayload(response.url()),
+          method: response.request().method(),
+          status: response.status(),
+          timestamp: new Date().toISOString(),
+        });
       pushBounded(tab.networkEntries, {
         url: ServerBrowserPage.withoutDataPayload(response.url()),
         method: response.request().method(),
@@ -1353,7 +1383,21 @@ const make = Effect.gen(function* () {
         timestamp: new Date().toISOString(),
       });
     });
+    // Uncaught exceptions are not console messages.
+    page.on("pageerror", (error) => {
+      diagnostics.report(ThreadId.make(tab.threadId), {
+        kind: "console",
+        text: `Uncaught ${error.message}`.slice(0, 2_000),
+        timestamp: new Date().toISOString(),
+      });
+    });
     page.on("console", (message) => {
+      if (message.type() === "error" || message.type() === "assert")
+        diagnostics.report(ThreadId.make(tab.threadId), {
+          kind: "console",
+          text: ServerBrowserPage.consoleText(message).slice(0, 2_000),
+          timestamp: new Date().toISOString(),
+        });
       pushBounded(tab.consoleEntries, {
         level: message.type(),
         text: ServerBrowserPage.consoleText(message).slice(0, 2_000),
@@ -3484,7 +3528,12 @@ const make = Effect.gen(function* () {
     } satisfies ServerBrowserViewer;
   });
 
-  yield* manager.events.pipe(Stream.runForEach(mirrorManagerEvent), Effect.forkScoped);
+  // Subscribed before the layer is ready, so a tab opened right away is not missed.
+  const managerEvents = yield* manager.subscribeEvents;
+  yield* Stream.fromSubscription(managerEvents).pipe(
+    Stream.runForEach(mirrorManagerEvent),
+    Effect.forkScoped,
+  );
   if (
     !PreviewBrowserHost.sandboxDisabled(yield* HostProcess.Environment) &&
     (yield* PreviewBrowserHost.sandboxBlocked)

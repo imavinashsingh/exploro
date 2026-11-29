@@ -51,6 +51,13 @@ export const layer = McpToolAccess.toLayer(QaToolkit, {
       }
       const page = yield* capturePage(broker, scope, tabId);
       const scenario = yield* qaRuns.recordEvidence(scope.thread.threadId, input, page, kept);
+      for (const check of kept) {
+        if (!scenario.checks.includes(check))
+          droppedChecks.push({
+            check: check.kind,
+            reason: "It holds a password or another secret, which is never saved.",
+          });
+      }
       return { ...scenario, droppedChecks };
     }),
   ),
@@ -86,11 +93,14 @@ export const layer = McpToolAccess.toLayer(QaToolkit, {
       return { runId: run.runId, started };
     }),
   ),
-  qa_report_finish: McpToolAccess.actsAsCaller(() =>
+  qa_report_finish: McpToolAccess.actsAsCaller(({ learned }) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.requireThreadMcpCapability("preview");
       const recorder = yield* QaRecorder.QaRecorder;
-      return { run: yield* recorder.finish(scope.thread.threadId) };
+      const run = yield* recorder.finish(scope.thread.threadId);
+      // After finishing, so the report lists the changes; this also covers a later correction.
+      const notes = yield* (yield* QaRuns.QaRuns).learn(scope.thread.threadId, learned);
+      return { run, notes };
     }),
   ),
 });

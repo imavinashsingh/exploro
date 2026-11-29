@@ -6,7 +6,7 @@ import {
   resolveVerdict,
   sanitizeConsoleEntries,
   sanitizeNetworkEntries,
-  summarizeLogs,
+  snapshotErrors,
   QA_MAX_LOG_ENTRIES,
 } from "./qaEvidence.ts";
 
@@ -76,7 +76,7 @@ describe("resolveVerdict", () => {
   });
 });
 
-describe("summarizeLogs", () => {
+describe("snapshotErrors", () => {
   it("counts only errors after the previous verdict, since the tab's logs accumulate", () => {
     const consoleEntries = sanitizeConsoleEntries([
       { level: "error", text: "earlier", timestamp: "2026-01-01T00:00:01.000Z" },
@@ -98,9 +98,9 @@ describe("summarizeLogs", () => {
         timestamp: "2026-01-01T00:00:03.000Z",
       },
     ]);
-    const summary = summarizeLogs(consoleEntries, networkEntries, "2026-01-01T00:00:02.000Z");
-    expect(summary.consoleErrors).toEqual(["this scenario"]);
-    expect(summary.failedRequests.map((request) => request.url)).toEqual(["https://a.test/new"]);
-    expect(summarizeLogs(consoleEntries, networkEntries, null).consoleErrorCount).toBe(2);
+    const found = snapshotErrors(consoleEntries, networkEntries, "2026-01-01T00:00:02.000Z");
+    expect(found.console.map((entry) => entry.text)).toEqual(["this scenario"]);
+    expect(found.requests.map((request) => request.url)).toEqual(["https://a.test/new"]);
+    expect(snapshotErrors(consoleEntries, networkEntries, null).console).toHaveLength(2);
   });
 });

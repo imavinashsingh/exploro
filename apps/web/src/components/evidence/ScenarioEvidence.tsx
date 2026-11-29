@@ -14,8 +14,9 @@ import { useAssetUrlState } from "../../assets/assetUrls";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { formatVideoOffset } from "../chat/threadDetailsTestRun.logic";
+import { formatVideoOffset, recordedAtLabel } from "../chat/threadDetailsTestRun.logic";
 import { Button } from "../ui/button";
+import { IssueShare } from "./IssueShare";
 
 function EvidenceImage(props: {
   readonly environmentId: EnvironmentId;
@@ -207,6 +208,21 @@ export function ScenarioEvidence(props: {
   return (
     <div className="flex flex-col text-xs">
       <div className="flex flex-col gap-1.5 px-3">
+        {scenario.supersededBy !== null ? (
+          <p className="m-0 text-warning-foreground">
+            <T>
+              Corrected by result <Var>{scenario.supersededBy + 1}</Var>. This one does not count.
+            </T>
+          </p>
+        ) : null}
+        {scenario.issue !== null && scenario.supersededBy === null ? (
+          <IssueShare
+            environmentId={props.environmentId}
+            threadId={props.threadRef.threadId}
+            issue={scenario.issue}
+            resultNumber={scenario.index + 1}
+          />
+        ) : null}
         {scenario.downgradeReason ? (
           <p className="m-0 text-warning-foreground">{scenario.downgradeReason}</p>
         ) : null}
@@ -235,6 +251,11 @@ export function ScenarioEvidence(props: {
               <T>Captured by Exploro</T>
               {scenario.pageUrl ? ` · ${scenario.pageUrl}` : null}
             </Source>
+            <p className="m-0 text-2xs text-muted-foreground">
+              <T>
+                Recorded at <Var>{recordedAtLabel(scenario.recordedAt)}</Var>
+              </T>
+            </p>
           </div>
           {/* The video is mounted only on request, so opening a result loads none. */}
           {video && scenario.videoOffsetMs !== null ? (

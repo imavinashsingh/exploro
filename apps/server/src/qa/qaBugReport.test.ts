@@ -18,6 +18,12 @@ const scenario = (overrides: Partial<QaScenario> = {}): QaScenario => ({
   screenshotPath: "C:\\Users\\me\\qa-runs\\run\\evidence\\01-coupon.png",
   consolePath: null,
   networkPath: null,
+  errorsPath: null,
+  errorSeq: 0,
+  screenshotAt: null,
+  actionCount: 0,
+  supersededBy: null,
+  issue: null,
   consoleErrorCount: 0,
   failedRequestCount: 12,
   consoleErrors: [],
@@ -50,6 +56,7 @@ describe("renderBugReport", () => {
     assert.include(report.markdown, "2. Type \"[password]\" into getByLabel('Coupon')");
     assert.include(report.markdown, "### Steps (agent's report)\n\n1. Apply -5");
     assert.include(report.markdown, "Failed requests (1 of 12 shown):");
+    assert.include(report.markdown, "**Recorded at:** 2026-01-01T00:00:00.000Z");
     assert.include(report.markdown, "````\n``` [password] rejected\n````");
     assert.include(report.markdown, "Attach screenshot: `01-coupon.png`");
     for (const leaked of ["hunter_2", "t0p", "abc", "k1", "Users"])

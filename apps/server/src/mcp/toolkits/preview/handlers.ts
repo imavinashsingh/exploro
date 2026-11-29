@@ -29,6 +29,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import { describeAction } from "../../../qa/qaActionLog.ts";
 import * as QaRecorder from "../../../qa/QaRecorder.ts";
 import * as SecretRequests from "../../../secrets/SecretRequests.ts";
 import * as QaCredentials from "../../../qa/QaCredentials.ts";
@@ -122,6 +123,35 @@ const logStep = Effect.fn("PreviewToolkit.logStep")(function* (step: QaReplaySte
   yield* (yield* QaRecorder.QaRecorder).stepPerformed(scope.value.thread.threadId, step);
 });
 
+const logAction = Effect.fn("PreviewToolkit.logAction")(function* (
+  description: string,
+  error: string | null,
+  tabId: PreviewTabId | undefined,
+) {
+  const scope = yield* McpInvocationContext.requireThreadMcpCapability("preview").pipe(
+    Effect.option,
+  );
+  if (scope._tag === "None") return;
+  yield* (yield* QaRecorder.QaRecorder).actionPerformed(scope.value, { description, error, tabId });
+});
+
+/** Logs a browser action for the run's report, whether it worked or not. */
+const recorded = <A, E extends { readonly message: string }, R>(
+  action: string,
+  input: Readonly<Record<string, unknown>>,
+  effect: Effect.Effect<A, E, R>,
+) => {
+  const tabId = input.tabId as PreviewTabId | undefined;
+  return effect.pipe(
+    Effect.tap((result) => {
+      const target = (result as { recordedTarget?: PreviewAutomationDurableTarget } | null)
+        ?.recordedTarget;
+      return logAction(describeAction(action, input, target?.display ?? null), null, tabId);
+    }),
+    Effect.tapError((error) => logAction(describeAction(action, input), error.message, tabId)),
+  );
+};
+
 /** Splits off the target the browser named for the step, which the agent does not need. */
 const takeRecordedTarget = <A extends object>(result: A) => {
   const { recordedTarget, ...rest } = result as A & {
@@ -159,6 +189,8 @@ const withSecretText = Effect.fn("PreviewToolkit.withSecretText")(function* (
   const { value, remember } = yield* (yield* SecretRequests.SecretRequests)
     .consumeDetailed({ ref: secretRef, projectId: thread.projectId })
     .pipe(Effect.mapError((error) => invalidAct(error.message)));
+  // Before typing, so nothing the page echoes back is saved.
+  yield* (yield* QaRecorder.QaRecorder).rememberSecret(scope.thread.threadId, value);
   return {
     input: { ...rest, text: value },
     typedSecret: { projectId: thread.projectId, value, remember },
@@ -199,6 +231,11 @@ const typeRemembered = Effect.fn("PreviewToolkit.typeRemembered")(function* (
   );
   const { target, result } = takeRecordedTarget(raw);
   const { origin, password, ...shown } = result;
+  yield* logAction(
+    describeAction("type", { ...input, secretRef: true }, target?.display ?? null),
+    null,
+    input.tabId,
+  );
   const credentials = yield* QaCredentials.QaCredentials;
   const credentialId =
     target === null || qaSiteOrigin(origin) === null
@@ -254,10 +291,14 @@ const handlers = {
   // Models often pass a dev server as both `url` and `target`; the target knows the environment.
   preview_open: McpToolAccess.actsAsCaller(({ target, url, ...input }) =>
     Effect.gen(function* () {
-      const opened = yield* invokeTargeted<PreviewAutomationStatus>(
+      const opened = yield* recorded(
         "open",
-        normalizePreviewOpenInput(
-          target === undefined && url !== undefined ? { ...input, url } : input,
+        { ...input, ...(url === undefined ? {} : { url }) },
+        invokeTargeted<PreviewAutomationStatus>(
+          "open",
+          normalizePreviewOpenInput(
+            target === undefined && url !== undefined ? { ...input, url } : input,
+          ),
         ),
       );
       const result =
@@ -272,11 +313,20 @@ const handlers = {
       const startUrl = (target === undefined ? url : undefined) ?? result.url;
       if (startUrl !== null && /^https?:\/\//i.test(startUrl))
         yield* logStep({ kind: "navigate", url: startUrl });
-      return result;
+      // Sent with every open, so the notes come back after a long thread is compacted.
+      const appNotes = yield* (yield* QaRecorder.QaRecorder).notesFor(
+        scope.thread.threadId,
+        result.url,
+      );
+      return appNotes === null ? result : { ...result, appNotes };
     }),
   ),
   preview_navigate: McpToolAccess.actsAsCaller((input) =>
-    invokeTargeted<PreviewAutomationStatus>("navigate", input, input.timeoutMs).pipe(
+    recorded(
+      "navigate",
+      input,
+      invokeTargeted<PreviewAutomationStatus>("navigate", input, input.timeoutMs),
+    ).pipe(
       Effect.tap((status) => {
         const url = requestedUrl(input) ?? status.url;
         return url === null ? Effect.void : logStep({ kind: "navigate", url });
@@ -319,10 +369,15 @@ const handlers = {
         const remembered = yield* typeRemembered(decoded, typedSecret);
         if (remembered !== null) return remembered;
       }
-      const raw = yield* invokeTargeted<object>(
+      const raw = yield* recorded(
         action,
-        decoded,
-        "timeoutMs" in decoded ? decoded.timeoutMs : undefined,
+        // A secure-card value is described as hidden, never by what it holds.
+        typedSecret === null ? { ...decoded } : { ...decoded, secretRef: true },
+        invokeTargeted<object>(
+          action,
+          decoded,
+          "timeoutMs" in decoded ? decoded.timeoutMs : undefined,
+        ),
       );
       const { target, result } = takeRecordedTarget(raw);
       yield* logStep(
@@ -342,7 +397,7 @@ const handlers = {
     ),
   ),
   preview_wait_for: McpToolAccess.readsAsCaller((input) =>
-    invokeTargeted<object>("waitFor", input, input.timeoutMs).pipe(
+    recorded("waitFor", input, invokeTargeted<object>("waitFor", input, input.timeoutMs)).pipe(
       Effect.flatMap((raw) => {
         const { target, result } = takeRecordedTarget(raw);
         const hadLocator = input.locator !== undefined || input.selector !== undefined;
