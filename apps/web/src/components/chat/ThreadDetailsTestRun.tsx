@@ -43,7 +43,6 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { selectedScenario } from "../evidence/evidencePanel.logic";
 import { useEvidenceSelectionStore } from "../evidence/evidenceSelectionStore";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { useSaveRunAsRegression } from "./ThreadDetailsRegression";
@@ -73,7 +72,7 @@ const reportFailure = (title: string, error: unknown) =>
     }),
   );
 
-export function VerdictSummary(props: { readonly run: QaRun }) {
+function VerdictSummary(props: { readonly run: QaRun }) {
   const summary = verdictSummary(props.run);
   if (summary.length === 0)
     return (
@@ -118,17 +117,11 @@ export function ThreadDetailsTestRun(props: ThreadDetailsTestRunProps) {
 
   // Only a click opens the Evidence tab; recording a verdict never does.
   const openEvidence = (runId: string, index: number | null) => {
-    const scenario =
-      index ??
-      selectedScenario(
-        runs.filter((candidate) => candidate.runId === runId),
-        null,
-      )?.scenario.index;
-    if (scenario !== undefined) {
-      useEvidenceSelectionStore
-        .getState()
-        .select(scopedThreadKey(threadRef), { runId, index: scenario });
-    }
+    useEvidenceSelectionStore.getState().select(scopedThreadKey(threadRef), {
+      runId,
+      index,
+      followsLatest: runId === runs[0]?.runId,
+    });
     useRightPanelStore.getState().open(threadRef, "evidence");
   };
 

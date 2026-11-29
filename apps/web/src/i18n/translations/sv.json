@@ -1,4 +1,15 @@
 {
+  "baf48ab86ea3563f": "Inga loggfiler sparades.",
+  "7f41545dc72a20ff": "Loggar",
+  "fe8b365cde12fdad": "Resultat",
+  "ace3070cbeb32e31": "Visa färre",
+  "9bb353890c416d72": "Inga resultat i den här körningen ännu.",
+  "d54cd153f6e13f09": "Fler åtgärder",
+  "a57c41dbfffa3c45": "Position i körningens video",
+  "a72c43372a6e1213": "{count} överhoppade",
+  "0d4449a7ca7ee588": "{count} ofullständiga",
+  "7c285c89cb35f9f8": "{count} blockerade",
+  "621e91705ae1e354": "{count} godkända",
   "a87947cb3cf1dd9a": [
     "Visa video från ",
     {

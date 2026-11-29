@@ -12,6 +12,13 @@ another tab is selected, an open Evidence tab shows how many scenarios failed in
 The agent's final message in chat is short: totals, problems and what was not tested. Ask it for the
 full report, or another format such as one for Jira, when you need it.
 
+## Check a result
+
+Choose a run from the menu at the top. It opens on the latest, and follows a new attempt unless you
+chose an older one. Results that failed, were blocked or are inconclusive come first; extra passes
+are collapsed. Select a result to see its screenshot, with tabs for the report, errors, steps and log
+files. **Watch video** appears when the run's video covers that result.
+
 ## Attempts
 
 When you ask the agent to test something again, such as "run the test again" or "I fixed it, retest

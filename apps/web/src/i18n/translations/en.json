@@ -1,4 +1,15 @@
 {
+  "baf48ab86ea3563f": "No log files were saved.",
+  "7f41545dc72a20ff": "Logs",
+  "fe8b365cde12fdad": "Result",
+  "ace3070cbeb32e31": "Show fewer",
+  "9bb353890c416d72": "No results in this run yet.",
+  "d54cd153f6e13f09": "More actions",
+  "a57c41dbfffa3c45": "Position in the run's video",
+  "a72c43372a6e1213": "{count} skipped",
+  "0d4449a7ca7ee588": "{count} inconclusive",
+  "7c285c89cb35f9f8": "{count} blocked",
+  "621e91705ae1e354": "{count} passed",
   "a87947cb3cf1dd9a": [
     "Watch video from ",
     {
