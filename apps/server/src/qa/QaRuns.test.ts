@@ -39,13 +39,12 @@ const page = (overrides: Partial<QaRuns.QaPageCapture> = {}): QaRuns.QaPageCaptu
 });
 
 /** Every thread belongs to a project at `root`; with no root, to none. */
-const foldersAt = (root: string | null) => {
+const foldersAt = (root: string | null, threadTitle = "Login check") => {
   const project = root === null ? null : { projectId: ProjectId.make("shop"), root };
   return Layer.succeed(
     QaFolders.QaFolders,
     QaFolders.QaFolders.of({
-      forThread: () =>
-        Effect.succeed(project === null ? null : { ...project, threadTitle: "Login check" }),
+      forThread: () => Effect.succeed(project === null ? null : { ...project, threadTitle }),
       forProject: () => Effect.succeed(project),
       projects: Effect.succeed(project === null ? [] : [project]),
     }),
@@ -63,11 +62,12 @@ const startServer = <A, E>(
   baseDir: string,
   projectRoot: string | null,
   body: Effect.Effect<A, E, QaRuns.QaRuns | FileSystem.FileSystem | Path.Path>,
+  threadTitle?: string,
 ) =>
   body.pipe(
     Effect.provide(
       QaRuns.layer.pipe(
-        Layer.provide(foldersAt(projectRoot)),
+        Layer.provide(foldersAt(projectRoot, threadTitle)),
         Layer.provide(userSaid("Sign in as ada. The password is s3cret_pw!")),
         Layer.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
         Layer.provide(
@@ -360,6 +360,36 @@ it.layer(NodeServices.layer)("QaRuns", (it) => {
       );
       assert.isFalse(yield* fs.exists(run.dir));
       assert.isTrue(yield* fs.exists(keep));
+    }),
+  );
+
+  // A thread is often titled after its first message, sometimes cut short.
+  it.effect("keeps a password in the thread's title out of run folder names", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      for (const title of ["Sign in with s3cret_pw!", "Sign in, password is s3cr..."]) {
+        const baseDir = yield* tempDir("runs");
+        const project = yield* tempDir("project");
+        const old = yield* startServer(baseDir, null, recordAndFinish);
+        const [moved] = yield* startServer(baseDir, project, listRuns, title);
+        const fresh = yield* startServer(
+          baseDir,
+          yield* tempDir("project"),
+          Effect.flatMap(QaRuns.QaRuns, (qaRuns) =>
+            qaRuns.startRegressionRun(ThreadId.make("thread-qa-2"), {
+              suiteId: "suite-1",
+              site: null,
+              dataRow: null,
+            }),
+          ),
+          title,
+        );
+        assert.notStrictEqual(moved!.dir, old.dir);
+        for (const run of [moved!, fresh]) {
+          assert.include(path.basename(run.dir), "sign-in");
+          assert.notInclude(path.basename(run.dir), "s3cr");
+        }
+      }
     }),
   );
 

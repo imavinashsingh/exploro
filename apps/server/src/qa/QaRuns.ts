@@ -33,7 +33,7 @@ import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import { threadProvidedSecretsInOrder } from "./providedSecrets.ts";
+import { providedSecretsInOrder, threadProvidedSecretsInOrder } from "./providedSecrets.ts";
 import {
   QA_MAX_SCENARIOS_PER_RUN,
   QA_MAX_SCREENSHOT_BYTES,
@@ -43,6 +43,7 @@ import {
   sanitizeConsoleEntries,
   sanitizeNetworkEntries,
   scenarioFileStem,
+  scrubber,
   scrubEvidence,
   stepsFor,
   summarizeLogs,
@@ -275,6 +276,17 @@ const make = Effect.gen(function* () {
     Effect.mapError(failure("Could not read the thread's QA runs.")),
   );
 
+  /**
+   * A run folder's name, without the thread's passwords. A title cut short can hold part of one,
+   * so the title is also read for itself. If the chat cannot be read, the title is left out.
+   */
+  const folderName = (threadId: ThreadId, startedAtMillis: number, title: string) =>
+    threadProvidedSecretsInOrder(threads, threadId).pipe(
+      Effect.map((secrets) => scrubber([...secrets, ...providedSecretsInOrder([title])])(title)),
+      Effect.orElseSucceed(() => ""),
+      Effect.map((safeTitle) => QaFolders.runFolderName(startedAtMillis, safeTitle)),
+    );
+
   /** Moves one run out of the data folder into its project; the source goes last. */
   const moveRun = Effect.fnUntraced(function* (source: string) {
     const text = yield* fileSystem
@@ -297,7 +309,11 @@ const make = Effect.gen(function* () {
         return yield* fileSystem.remove(source, { recursive: true });
       return yield* Effect.logWarning("QA run not moved; its project has another copy", { source });
     }
-    const name = QaFolders.runFolderName(Date.parse(run.startedAt), ofThread?.threadTitle ?? "");
+    const name = yield* folderName(
+      run.threadId,
+      Date.parse(run.startedAt),
+      ofThread?.threadTitle ?? "",
+    );
     const taken = yield* fileSystem.exists(path.join(qaRoot, name));
     const target = path.join(qaRoot, taken ? `${name}_${run.runId.slice(-6)}` : name);
     yield* guard({ dir: target }, target);
@@ -375,7 +391,7 @@ const make = Effect.gen(function* () {
       const project = yield* folders.forThread(threadId);
       if (project === null) return null;
       const qaRoot = yield* platform(QaFolders.ensureQaRoot(project.root));
-      const name = QaFolders.runFolderName(startedAtMillis, project.threadTitle);
+      const name = yield* folderName(threadId, startedAtMillis, project.threadTitle);
       const taken = yield* fileSystem.exists(path.join(qaRoot, name));
       const dir = path.join(qaRoot, taken ? `${name}_${runId.slice(-6)}` : name);
       yield* fileSystem.makeDirectory(dir);
