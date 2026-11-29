@@ -7,7 +7,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { T, Var, useGT } from "gt-react";
-import { BotIcon, CameraIcon, RepeatIcon, type LucideIcon } from "lucide-react";
+import { BotIcon, CameraIcon, PlayIcon, RepeatIcon, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { useAssetUrlState } from "../../assets/assetUrls";
@@ -39,7 +39,12 @@ function EvidenceImage(props: {
       aria-label={gt("Open screenshot: {name}", { name: props.alt })}
     >
       {url ? (
-        <img src={url} alt={props.alt} className="block w-full" loading="lazy" />
+        <img
+          src={url}
+          alt={props.alt}
+          className="block max-h-48 w-full bg-muted/40 object-contain"
+          loading="lazy"
+        />
       ) : (
         <span className="block h-20 bg-muted/40" />
       )}
@@ -63,6 +68,7 @@ function EvidenceVideo(props: {
   return (
     <video
       controls
+      autoPlay
       preload="metadata"
       className="w-full rounded-md border border-border/65"
       src={`${url}#t=${Math.floor(props.offsetMs / 1000)}`}
@@ -168,6 +174,7 @@ export function ScenarioEvidence(props: {
   const gt = useGT();
   const { scenario } = props;
   const [tab, setTab] = useState<DetailTab>("errors");
+  const [showVideo, setShowVideo] = useState(false);
   const replay = props.run.kind === "regression";
   const facts = [
     scenario.severity ? [gt("Severity"), scenario.severity] : null,
@@ -233,18 +240,31 @@ export function ScenarioEvidence(props: {
           />
         ) : null}
         {props.run.video && scenario.videoOffsetMs !== null ? (
-          <div className="flex flex-col gap-1">
-            <span className="text-muted-foreground">
-              <T>
-                Video at <Var>{formatVideoOffset(scenario.videoOffsetMs)}</Var>
-              </T>
-            </span>
-            <EvidenceVideo
-              environmentId={props.environmentId}
-              threadId={props.threadRef.threadId}
-              path={props.run.video.path}
-              offsetMs={scenario.videoOffsetMs}
-            />
+          <div className="flex flex-col items-start gap-1">
+            <Button
+              size="xs"
+              variant="outline"
+              aria-expanded={showVideo}
+              onClick={() => setShowVideo(!showVideo)}
+            >
+              <PlayIcon aria-hidden />
+              {showVideo ? (
+                <T>Hide video</T>
+              ) : (
+                <T>
+                  Watch video from <Var>{formatVideoOffset(scenario.videoOffsetMs)}</Var>
+                </T>
+              )}
+            </Button>
+            {/* Mounted only on request, so opening a result loads no video. */}
+            {showVideo ? (
+              <EvidenceVideo
+                environmentId={props.environmentId}
+                threadId={props.threadRef.threadId}
+                path={props.run.video.path}
+                offsetMs={scenario.videoOffsetMs}
+              />
+            ) : null}
           </div>
         ) : null}
       </section>

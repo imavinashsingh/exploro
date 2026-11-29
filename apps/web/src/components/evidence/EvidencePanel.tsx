@@ -7,7 +7,6 @@ import {
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 import { T, Var, useGT } from "gt-react";
 import { ChevronDownIcon, ChevronRightIcon, FolderOpenIcon, TriangleAlertIcon } from "lucide-react";
-import { useState } from "react";
 
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -36,11 +35,16 @@ export function EvidencePanel(props: { readonly threadRef: ScopedThreadRef }) {
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const selection = useEvidenceSelectionStore((state) => state.byThreadKey[threadKey] ?? null);
   const select = useEvidenceSelectionStore((state) => state.select);
-  // Runs the user opened or closed; the latest and the selected one start open.
-  const [toggled, setToggled] = useState<Readonly<Record<string, boolean>>>({});
+  const openRuns = useEvidenceSelectionStore((state) => state.openRunsByThreadKey[threadKey]);
+  const setRunOpen = useEvidenceSelectionStore((state) => state.setRunOpen);
 
   const runs = runsQuery.data?.runs ?? [];
   const selected = selectedScenario(runs, selection);
+  // The latest attempt and the selected one start open.
+  const isOpen = (runId: string) =>
+    openRuns?.[runId] ?? (runId === runs[0]?.runId || runId === selected?.run.runId);
+  // The proof belongs to its attempt, so it hides when that attempt is closed.
+  const shown = selected && isOpen(selected.run.runId) ? selected : null;
 
   if (runs.length === 0) {
     return (
@@ -77,16 +81,15 @@ export function EvidencePanel(props: { readonly threadRef: ScopedThreadRef }) {
     <div className="flex min-h-0 flex-1 flex-col" data-evidence-panel>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <ul className="m-0 list-none border-b p-2">
-          {evidenceEntries(runs).map(({ run, attempt }, position) => {
-            const open =
-              toggled[run.runId] ?? (position === 0 || selected?.run.runId === run.runId);
+          {evidenceEntries(runs).map(({ run, attempt }) => {
+            const open = isOpen(run.runId);
             return (
               <li key={run.runId}>
                 <button
                   type="button"
                   className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-1.5 py-1 text-start text-xs hover:bg-accent/60"
                   aria-expanded={open}
-                  onClick={() => setToggled({ ...toggled, [run.runId]: !open })}
+                  onClick={() => setRunOpen(threadKey, run.runId, !open)}
                 >
                   {open ? (
                     <ChevronDownIcon aria-hidden className="size-3.5" />
@@ -149,34 +152,34 @@ export function EvidencePanel(props: { readonly threadRef: ScopedThreadRef }) {
             );
           })}
         </ul>
-        {selected ? (
+        {shown ? (
           <div className="flex flex-col gap-3 p-3">
-            <h3 className="m-0 text-sm font-medium break-words">{selected.scenario.scenario}</h3>
+            <h3 className="m-0 text-sm font-medium break-words">{shown.scenario.scenario}</h3>
             <ScenarioEvidence
-              key={`${selected.run.runId}:${selected.scenario.index}`}
+              key={`${shown.run.runId}:${shown.scenario.index}`}
               environmentId={environmentId}
               threadRef={props.threadRef}
-              run={selected.run}
-              scenario={selected.scenario}
+              run={shown.run}
+              scenario={shown.scenario}
             />
           </div>
         ) : null}
       </div>
-      {selected ? (
+      {shown ? (
         <div className="flex flex-wrap items-center justify-end gap-2 border-t p-2">
           {config?.availableEditors.includes("file-manager") === true ? (
-            <Button size="sm" variant="outline" onClick={() => void openFolder(selected.run.dir)}>
+            <Button size="sm" variant="outline" onClick={() => void openFolder(shown.run.dir)}>
               <FolderOpenIcon aria-hidden />
               <T>Evidence folder</T>
             </Button>
           ) : null}
-          {selected.scenario.verdict === "FAIL" ? (
+          {shown.scenario.verdict === "FAIL" ? (
             <ThreadDetailsBugReport
-              key={`${selected.run.runId}:${selected.scenario.index}`}
+              key={`${shown.run.runId}:${shown.scenario.index}`}
               environmentId={environmentId}
               threadId={threadId}
-              run={selected.run}
-              scenario={selected.scenario}
+              run={shown.run}
+              scenario={shown.scenario}
             />
           ) : null}
         </div>

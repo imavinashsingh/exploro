@@ -2,6 +2,7 @@ import type { QaRun, QaScenario, QaVerdict } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { evidenceEntries, selectedScenario } from "./evidencePanel.logic";
+import { useEvidenceSelectionStore } from "./evidenceSelectionStore";
 
 const scenario = (index: number, verdict: QaVerdict) => ({ index, verdict }) as QaScenario;
 const run = (runId: string, kind: QaRun["kind"], scenarios: ReadonlyArray<QaScenario>) =>
@@ -31,5 +32,12 @@ describe("evidence panel", () => {
     expect(shown({ runId: "first", index: 0 })).toEqual(["first", 0]);
     // A deleted run falls back to the default.
     expect(shown({ runId: "gone", index: 0 })).toEqual(["retest", 1]);
+  });
+
+  it("reopens a closed attempt when one of its scenarios is chosen", () => {
+    const store = useEvidenceSelectionStore.getState();
+    store.setRunOpen("thread", "first", false);
+    store.select("thread", { runId: "first", index: 0 });
+    expect(useEvidenceSelectionStore.getState().openRunsByThreadKey.thread?.first).toBe(true);
   });
 });

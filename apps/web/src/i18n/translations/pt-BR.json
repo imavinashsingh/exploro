@@ -1,4 +1,13 @@
 {
+  "a87947cb3cf1dd9a": [
+    "Assistir ao vídeo a partir de ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "03775a1dac733e6e": "Ocultar vídeo",
   "0b6cb2faec3bc307": "Nenhuma etapa foi salva.",
   "7df815f1805892cd": "Origem não registrada",
   "b66fdc8765e41854": "Script de regressão. Pode incluir etapas que não foram executadas.",
@@ -4165,14 +4174,6 @@
   "c8722a1e4c9f20bd": "Mais ações para esta execução",
   "16a155b50599c0d1": "No verdicts yet",
   "1565f704197436cd": "No screenshot",
-  "da0e54bd0299c269": [
-    "Video at ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "4da63b6ed172c03c": [
     "Console errors: ",
     {
