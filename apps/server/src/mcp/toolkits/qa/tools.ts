@@ -4,11 +4,9 @@ import {
   PreviewTabId,
   QaEvidenceRecordInput,
   QaLearned,
-  QaNoteChange,
   QaRun,
   QaRunError,
   QaRunId,
-  QaScenario,
   QaSuiteCreateResult,
   QaSuiteId,
   QaSuiteSummary,
@@ -23,6 +21,7 @@ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManage
 import * as QaRecorder from "../../../qa/QaRecorder.ts";
 import * as QaRuns from "../../../qa/QaRuns.ts";
 import * as QaSuites from "../../../qa/QaSuites.ts";
+import { QaEvidenceReply, QaFinishReply } from "./replies.ts";
 
 const dependencies = [
   McpInvocationContext.McpInvocationContext,
@@ -41,10 +40,7 @@ const QaEvidenceRecordTool = Tool.make("qa_evidence_record", {
     ...QaEvidenceRecordInput.fields,
     tabId: Schema.optional(PreviewTabId),
   }),
-  success: Schema.Struct({
-    ...QaScenario.fields,
-    droppedChecks: Schema.Array(Schema.Struct({ check: Schema.String, reason: Schema.String })),
-  }),
+  success: QaEvidenceReply,
   failure,
   dependencies,
 })
@@ -70,13 +66,7 @@ const QaReportFinishTool = Tool.make("qa_report_finish", {
   parameters: Schema.Struct({
     learned: Schema.Array(QaLearned).check(Schema.isMaxLength(30)),
   }),
-  success: Schema.Struct({
-    run: Schema.NullOr(QaRun),
-    notes: Schema.Struct({
-      changes: Schema.Array(QaNoteChange),
-      refused: Schema.Array(Schema.String),
-    }),
-  }),
+  success: QaFinishReply,
   failure,
   dependencies,
 })
