@@ -80,11 +80,11 @@ export const layer = McpToolAccess.toLayer(QaToolkit, {
   qa_regression_run: McpToolAccess.writes(({ suiteId, baseUrl }) =>
     Effect.gen(function* () {
       const suites = yield* QaSuites.QaSuites;
-      const { runs } = yield* suites.run({
+      const { runs, errors } = yield* suites.run({
         suiteIds: [suiteId],
         ...(baseUrl === undefined ? {} : { baseUrl }),
       });
-      return { runs };
+      return { runs, errors };
     }),
   ),
   qa_run_start: McpToolAccess.actsAsCaller(() =>

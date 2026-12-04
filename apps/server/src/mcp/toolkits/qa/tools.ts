@@ -113,7 +113,12 @@ const QaRegressionRunTool = Tool.make("qa_regression_run", {
     suiteId: QaSuiteId,
     baseUrl: Schema.optional(Schema.String.check(Schema.isMaxLength(2048))),
   }),
-  success: Schema.Struct({ runs: Schema.Array(QaRun) }),
+  success: Schema.Struct({
+    runs: Schema.Array(QaRun),
+    errors: Schema.Array(
+      Schema.Struct({ dataRow: Schema.NullOr(Schema.Int), message: Schema.String }),
+    ),
+  }),
   failure,
   dependencies: regressionDependencies,
 })
