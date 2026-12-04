@@ -4959,6 +4959,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
 
         yield* start("/restricted");
         const openedOptions = harness.getOpenedOptions()!;
+        assert.include(openedOptions.disallowedTools ?? [], "CronCreate");
+        // Background waits need Monitor, so it must stay available.
+        assert.notInclude(openedOptions.disallowedTools ?? [], "Monitor");
         const decision = yield* Effect.promise(() =>
           openedOptions.canUseTool!(
             "Bash",
