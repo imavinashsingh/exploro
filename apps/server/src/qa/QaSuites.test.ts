@@ -620,7 +620,14 @@ it.layer(NodeServices.layer)("QaSuites", (it) => {
         assert.isFalse(yield* fs.exists(path.join(dataSuites, `${suiteId}.json`)));
 
         const refused = yield* suites.run({ suiteIds: [suiteId] });
-        assert.include(refused.batch.jobs[0]!.error ?? "", "another project");
+        // No runs alone would read as nothing failed, so the result itself says why.
+        assert.deepStrictEqual(refused.runs, []);
+        assert.deepStrictEqual(refused.errors, [
+          {
+            dataRow: null,
+            message: "This suite names a thread from another project, so it cannot be replayed.",
+          },
+        ]);
         threadProject = "shop";
         const replayed = yield* suites.run({ suiteIds: [suiteId] });
         assert.deepStrictEqual(verdicts(replayed.runs[0]!), [["Login", "PASS"]]);

@@ -45,7 +45,12 @@ export class RegressStartError extends Schema.TaggedError<RegressStartError>()(
 }
 
 const SuiteList = Schema.Struct({ suites: Schema.Array(QaSuiteSummary) });
-const RunResult = Schema.Struct({ runs: Schema.Array(QaRun) });
+const RunResult = Schema.Struct({
+  runs: Schema.Array(QaRun),
+  errors: Schema.Array(
+    Schema.Struct({ dataRow: Schema.NullOr(Schema.Int), message: Schema.String }),
+  ),
+});
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
 /** Picks suites by id or name; `--all` takes every one. */
@@ -91,6 +96,7 @@ export const regressCommand = Command.make("regress", {
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {
+      let didNotRun = 0;
       const runs = yield* withThreadTools(
         flags,
         Effect.fn("cli.regress")(function* (tools) {
@@ -123,11 +129,17 @@ export const regressCommand = Command.make("regress", {
                   },
                   RunResult,
                 )
-                .pipe(Effect.map(({ runs }) => ({ suite, runs }))),
+                .pipe(Effect.map((result) => ({ suite, ...result }))),
             { concurrency: "unbounded" },
           );
           const finished: Array<QaRun> = [];
-          for (const { suite, runs } of results) {
+          for (const { suite, runs, errors } of results) {
+            for (const error of errors) {
+              const row = error.dataRow === null ? "" : ` · row ${error.dataRow + 1}`;
+              didNotRun += 1;
+              // Standard error, so --json output stays only the runs.
+              yield* Console.error(`${suite.name}${row} · did not run: ${error.message}`);
+            }
             for (const run of runs) {
               finished.push(run);
               if (flags.json) continue;
@@ -154,6 +166,10 @@ export const regressCommand = Command.make("regress", {
       const scenarios = runs.flatMap((run) => run.scenarios);
       const failed = scenarios.filter((scenario) => scenario.verdict === "FAIL").length;
       if (failed > 0) return yield* new RegressFailedError({ count: failed });
+      if (didNotRun > 0)
+        return yield* new RegressStartError({
+          detail: `${didNotRun} replay${didNotRun === 1 ? "" : "s"} did not run.`,
+        });
       const unsure = scenarios.filter((scenario) => scenario.verdict !== "PASS").length;
       if (unsure > 0) return yield* new RegressInconclusiveError({ count: unsure });
     }).pipe(

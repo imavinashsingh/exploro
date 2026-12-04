@@ -9,6 +9,7 @@ import * as QaRuns from "../../../qa/QaRuns.ts";
 import * as QaSuites from "../../../qa/QaSuites.ts";
 import { capturePage } from "../../../qa/qaCapture.ts";
 import { checkFor } from "../../../qa/qaReplay.ts";
+import { evidenceReply, finishReply } from "./replies.ts";
 
 const RECORD_CHECK_TIMEOUT_MS = 1_500;
 import { QaToolkit } from "./tools.ts";
@@ -58,7 +59,7 @@ export const layer = McpToolAccess.toLayer(QaToolkit, {
             reason: "It holds a password or another secret, which is never saved.",
           });
       }
-      return { ...scenario, droppedChecks };
+      return evidenceReply(scenario, droppedChecks);
     }),
   ),
   qa_regression_list: McpToolAccess.reads(() =>
@@ -79,11 +80,11 @@ export const layer = McpToolAccess.toLayer(QaToolkit, {
   qa_regression_run: McpToolAccess.writes(({ suiteId, baseUrl }) =>
     Effect.gen(function* () {
       const suites = yield* QaSuites.QaSuites;
-      const { runs } = yield* suites.run({
+      const { runs, errors } = yield* suites.run({
         suiteIds: [suiteId],
         ...(baseUrl === undefined ? {} : { baseUrl }),
       });
-      return { runs };
+      return { runs, errors };
     }),
   ),
   qa_run_start: McpToolAccess.actsAsCaller(() =>
@@ -100,7 +101,7 @@ export const layer = McpToolAccess.toLayer(QaToolkit, {
       const run = yield* recorder.finish(scope.thread.threadId);
       // After finishing, so the report lists the changes; this also covers a later correction.
       const notes = yield* (yield* QaRuns.QaRuns).learn(scope.thread.threadId, learned);
-      return { run, notes };
+      return finishReply(run, notes);
     }),
   ),
 });

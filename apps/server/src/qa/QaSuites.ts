@@ -119,6 +119,8 @@ const redactPage = (
 export interface QaRegressionResult {
   readonly batch: QaRegressionBatch;
   readonly runs: ReadonlyArray<QaRun>;
+  /** The replays that have no run, such as ones that could not start. */
+  readonly errors: ReadonlyArray<{ readonly dataRow: number | null; readonly message: string }>;
 }
 
 export class QaSuites extends Context.Service<
@@ -197,7 +199,7 @@ interface Job {
   readonly job: QaRegressionJob;
   readonly baseUrl: string | undefined;
   readonly heal: boolean;
-  readonly done: Deferred.Deferred<QaRun | null>;
+  readonly done: Deferred.Deferred<QaRun | { readonly error: string }>;
 }
 
 const make = Effect.gen(function* () {
@@ -1013,7 +1015,7 @@ const make = Effect.gen(function* () {
       yield* Deferred.succeed(entry.done, outcome.success);
     } else {
       yield* updateJob(job.jobId, { status: "failed", error: outcome.failure.message });
-      yield* Deferred.succeed(entry.done, null);
+      yield* Deferred.succeed(entry.done, { error: outcome.failure.message });
     }
     yield* pump;
   });
@@ -1074,7 +1076,7 @@ const make = Effect.gen(function* () {
           },
           baseUrl: input.baseUrl,
           heal: input.heal !== false,
-          done: yield* Deferred.make<QaRun | null>(),
+          done: yield* Deferred.make<QaRun | { readonly error: string }>(),
         });
       }
     }
@@ -1172,11 +1174,15 @@ const make = Effect.gen(function* () {
     run: Effect.fn("QaSuites.run")(function* (input) {
       const { batch, entries } = yield* enqueue(input);
       const runs: Array<QaRun> = [];
+      const errors: Array<QaRegressionResult["errors"][number]> = [];
       for (const entry of entries) {
-        const run = yield* Deferred.await(entry.done);
-        if (run !== null) runs.push(run);
+        const done = yield* Deferred.await(entry.done);
+        if ("error" in done)
+          errors.push({ dataRow: entry.job.dataRow?.index ?? null, message: done.error });
+        else runs.push(done);
       }
-      return { batch: batches.find((entry) => entry.batchId === batch.batchId) ?? batch, runs };
+      const latest = batches.find((entry) => entry.batchId === batch.batchId) ?? batch;
+      return { batch: latest, runs, errors };
     }),
     acceptBaseline,
     resolveProposal,

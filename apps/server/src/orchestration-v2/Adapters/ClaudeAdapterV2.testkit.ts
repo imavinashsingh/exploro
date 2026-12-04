@@ -35,6 +35,7 @@ import {
   resolveClaudeSdkExecutablePath,
 } from "../../provider/Drivers/ClaudeExecutable.ts";
 import * as ClaudeAdapterV2 from "./ClaudeAdapterV2.ts";
+import { EXPLORO_REMOVED_CLAUDE_TOOLS } from "./exploroClaudeTools.ts";
 import { claudeTaskOutputRoot } from "./ClaudeTaskOutputTail.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderInstallationGate from "../../provider/ProviderInstallationGate.ts";
@@ -442,7 +443,11 @@ function stableClaudeQueryOptions(
     tools: options.tools,
     permissionMode: options.permissionMode,
     ...(options.allowedTools === undefined ? {} : { allowedTools: options.allowedTools }),
-    ...(options.disallowedTools === undefined ? {} : { disallowedTools: options.disallowedTools }),
+    // Recorded transcripts predate Exploro's standing list, so it is not part of the frame.
+    ...(options.disallowedTools === undefined ||
+    options.disallowedTools.join() === EXPLORO_REMOVED_CLAUDE_TOOLS.join()
+      ? {}
+      : { disallowedTools: options.disallowedTools }),
     ...(options.settings === undefined ? {} : { settings: options.settings }),
     ...(options.allowDangerouslySkipPermissions === true
       ? { allowDangerouslySkipPermissions: true }
